@@ -40,7 +40,7 @@ pip install -r scripts/forum_kb/requirements.txt
 python scripts/forum_kb/ingest_official.py
 
 # 论坛 QA 原子化：走本地 OpenAI 兼容网关（openai SDK），地址/密钥/模型写在项目根 .env。
-# 详见 scripts/forum_kb/README.md 第 1 节。
+# 详见 scripts/forum_kb/README.md「论坛帖 QA 原子化」一节。
 python scripts/forum_kb/ingest_forum.py --workers 4
 
 # 建双表 + 混合检索自检（首次会下载 BGE bge-small-zh-v1.5 权重）

@@ -80,6 +80,163 @@ def find_original_md(post_id: str) -> Path | None:
 
 
 # ---------------------------------------------------------------- 切块
+_FENCE_RE = re.compile(r"^\s*(```|~~~)\s*([^\s`~]*)")
+_LIST_PREFIX_RE = re.compile(r"^\s*(?:[-*+>]\s|\d+\.\s|#{1,6}\s)")
+_CODE_HEADER_RE = re.compile(
+    r"^(?:class|def|if|elif|else|for|while|with|try|except|finally|return|import|from)\b"
+)
+
+
+def _indent_spaces(line: str) -> int:
+    m = re.match(r"^[ ]+", line)
+    return len(m.group(0)) if m else 0
+
+
+def _is_indent_code_line(line: str) -> bool:
+    """Markdown 缩进代码行：行首 ≥4 空格，且不是列表/引用/标题前缀。"""
+    if not line.strip():
+        return False
+    if _LIST_PREFIX_RE.match(line):
+        return False
+    return _indent_spaces(line) >= 4
+
+
+def _is_code_header(line: str) -> bool:
+    """顶格的 Python 头行（class/def/if/...），下一行通常跟随缩进体。"""
+    return bool(_CODE_HEADER_RE.match(line.strip()))
+
+
+def _iter_code_segments(text: str) -> list[dict]:
+    """把块拆成 text / code 段，保留围栏类型与语言标记。
+
+    返回元素：
+      {"type": "text", "lines": [...]}
+      {"type": "code", "lang": str, "fence": "```"|"~~~"|""(缩进代码), "lines": [...]}
+
+    - 围栏代码：未闭合围栏的残余行也收进 code 段，避免被当正文腰斩；
+    - 缩进代码：连续 ≥2 行缩进行聚成一簇，簇内空行不打散，紧跟的顶格
+      class/def 头行一并并入；fence 留空表示原样保留缩进、不补围栏。
+    """
+    lines = text.split("\n")
+    n = len(lines)
+    segments: list[dict] = []
+    text_buf: list[str] = []
+    in_fence = False
+    fence = ""
+    lang = ""
+    fence_buf: list[str] = []
+    i = 0
+
+    def flush_text() -> None:
+        nonlocal text_buf
+        if text_buf:
+            segments.append({"type": "text", "lines": text_buf})
+            text_buf = []
+
+    while i < n:
+        line = lines[i]
+        m = _FENCE_RE.match(line)
+        if m and (not in_fence or m.group(1) == fence):
+            if not in_fence:
+                flush_text()
+                in_fence, fence, lang = True, m.group(1), m.group(2).strip()
+                fence_buf = []
+            else:
+                segments.append(
+                    {"type": "code", "lang": lang, "fence": fence, "lines": fence_buf}
+                )
+                in_fence, fence, lang, fence_buf = False, "", "", []
+            i += 1
+            continue
+        if in_fence:
+            fence_buf.append(line)
+            i += 1
+            continue
+
+        if _is_indent_code_line(line):
+            flush_text()
+            cluster = [line]
+            i += 1
+            while i < n:
+                ln = lines[i]
+                if _is_indent_code_line(ln):
+                    cluster.append(ln)
+                    i += 1
+                elif ln.strip() == "":
+                    # 簇内空行：下一仍是缩进行才保留在簇内，否则结束。
+                    if i + 1 < n and _is_indent_code_line(lines[i + 1]):
+                        cluster.append(ln)
+                        i += 1
+                    else:
+                        break
+                elif _is_code_header(ln) and i + 1 < n and _is_indent_code_line(lines[i + 1]):
+                    cluster.append(ln)
+                    i += 1
+                else:
+                    break
+            segments.append({"type": "code", "lang": "", "fence": "", "lines": cluster})
+            continue
+
+        text_buf.append(line)
+        i += 1
+
+    if in_fence:
+        segments.append({"type": "code", "lang": lang, "fence": fence, "lines": fence_buf})
+    elif text_buf:
+        segments.append({"type": "text", "lines": text_buf})
+    return segments
+
+
+def _wrap_code(lang: str, fence: str, lines: list[str]) -> str:
+    if not fence:
+        # 缩进代码：原样保留缩进，不补围栏。
+        return "\n".join(lines)
+    open_fence = fence + lang if lang else fence
+    return "\n".join([open_fence, *lines, fence])
+
+
+def _pack_segments(segments: list[dict], max_chars: int) -> list[str]:
+    """贪心打包：文本按行边界累积；代码段整体优先，超长则按行拆并逐段包裹围栏。
+
+    行是最小不可分割单位——绝不把一行表达式劈到两个块里。
+    """
+    out: list[str] = []
+    text_buf: list[str] = []
+    unit = int(max_chars * 1.4)
+
+    def flush_text() -> None:
+        if text_buf:
+            out.append("\n".join(text_buf).strip())
+            text_buf.clear()
+
+    for seg in segments:
+        if seg["type"] == "text":
+            for line in seg["lines"]:
+                text_buf.append(line)
+                if len("\n".join(text_buf)) > unit:
+                    flush_text()
+            continue
+        flush_text()
+        code_lines = seg["lines"]
+        wrapped = _wrap_code(seg["lang"], seg["fence"], code_lines)
+        if len(wrapped) <= max_chars * 2:
+            out.append(wrapped)
+            continue
+        # 代码块本身超长：按整行分组，每组独立包裹成合法代码块。
+        group: list[str] = []
+        group_len = 0
+        for line in code_lines:
+            group.append(line)
+            group_len += len(line) + 1
+            if group_len >= unit:
+                out.append(_wrap_code(seg["lang"], seg["fence"], group))
+                group, group_len = [], 0
+        if group:
+            out.append(_wrap_code(seg["lang"], seg["fence"], group))
+    flush_text()
+    return [c for c in out if c.strip()]
+
+
 def split_markdown_safely(text: str, max_chars: int = 1100, min_chars: int = 180) -> list[str]:
     """代码保护型 Markdown 切块。
 
@@ -87,10 +244,11 @@ def split_markdown_safely(text: str, max_chars: int = 1100, min_chars: int = 180
     - 优先在二/三级标题处切；超长时只在代码块外的空行/段落处平滑截断；
     - 过短块向前合并，避免碎片。
     """
-    text = (text or "").replace("\r\n", "\n")
+    text = (text or "").replace("\r\n", "\n").replace("\xa0", " ")
     blocks: list[str] = []
     cur: list[str] = []
     in_code = False
+    in_indent = False
     fence = ""
 
     def flush() -> None:
@@ -106,17 +264,23 @@ def split_markdown_safely(text: str, max_chars: int = 1100, min_chars: int = 180
             mark = stripped[:3]
             if not in_code:
                 in_code, fence = True, mark
+                in_indent = False
             elif mark == fence:
                 in_code, fence = False, ""
             cur.append(line)
             continue
+        if not in_code:
+            if _is_indent_code_line(line):
+                in_indent = True
+            elif stripped != "":
+                in_indent = False
         is_heading = bool(re.match(r"^#{2,3}\s", stripped))
-        if is_heading and not in_code and cur and len("\n".join(cur)) >= max_chars * 0.9:
+        if is_heading and not in_code and not in_indent and cur and len("\n".join(cur)) >= max_chars * 0.9:
             flush()
             cur.append(line)
             continue
         cur.append(line)
-        if not in_code and len("\n".join(cur)) > max_chars and not stripped:
+        if (not in_code and not in_indent) and len("\n".join(cur)) > max_chars and not stripped:
             flush()
 
     flush()
@@ -129,22 +293,14 @@ def split_markdown_safely(text: str, max_chars: int = 1100, min_chars: int = 180
         else:
             merged.append(b)
 
-    # 仍超长的块（无空行长段/长代码块）按 max_chars 硬切，但优先保留代码块整体：
-    # 代码块整体长度受控时不再二次切分。
+    # 仍超长的块：先按围栏解析成 text/code 段，代码段整体优先、超长按行拆分并
+    # 逐段重新包裹围栏；文本按行边界落块。行是最小单位，不切进行内。
     out: list[str] = []
     for b in merged:
         if len(b) <= max_chars * 2:
             out.append(b)
             continue
-        start = 0
-        while start < len(b):
-            end = min(start + int(max_chars * 1.4), len(b))
-            if end < len(b):
-                cut = b.rfind("\n\n", start, end)
-                if cut > start:
-                    end = cut
-            out.append(b[start:end].strip())
-            start = end
+        out.extend(_pack_segments(_iter_code_segments(b), max_chars))
     return [c for c in out if c.strip()]
 
 

@@ -32,16 +32,24 @@ except ImportError:  # pragma: no cover
     )
 
 
-def build_rows() -> list[dict]:
+def _rel_or_fallback(p: Path) -> str:
+    """相对仓库根的路径；不在仓库内时回退 `extra/<文件名>`，保证 source 可溯源。"""
+    try:
+        return p.relative_to(WS).as_posix()
+    except ValueError:
+        return f"extra/{p.name}"
+
+
+def build_rows(extra_dirs: list[Path] | None = None) -> list[dict]:
     rows: list[dict] = []
     for p in sorted(OFFICIAL_GUIDES_DIR.glob("*.md")):
-        rel = p.relative_to(WS).as_posix()
+        rel = _rel_or_fallback(p)
         got = chunk_official_doc(p, rel)
         print(f"[official_doc] {p.name}: {len(got)} chunks", flush=True)
         rows.extend(got)
     n_admin = 0
     for p in sorted(ADMIN_DIR.rglob("*.md")):
-        rel = p.relative_to(WS).as_posix()
+        rel = _rel_or_fallback(p)
         if p.stat().st_size > 300_000:
             print(f"[admin_post] skip huge {p.name} ({p.stat().st_size // 1024}KB)", flush=True)
             continue
@@ -53,13 +61,51 @@ def build_rows() -> list[dict]:
         n_admin += len(got)
         rows.extend(got)
     print(f"[admin_post] {n_admin} chunks from admin_posts", flush=True)
+
+    rows.extend(collect_extra_rows(extra_dirs))
     return rows
 
 
-def main() -> int:
+def collect_extra_rows(extra_dirs: list[Path] | None) -> list[dict]:
+    """额外目录（如 staging/forum_import/articles）按官方文档切块，不做 LLM 原子化。"""
+    extra_rows: list[dict] = []
+    n_extra = 0
+    for extra in extra_dirs or []:
+        if not extra.exists():
+            print(f"[extra] missing dir skipped: {extra}", flush=True)
+            continue
+        for p in sorted(extra.glob("*.md")):
+            rel = _rel_or_fallback(p)
+            try:
+                got = chunk_official_doc(p, rel)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[extra] skip {p.name}: {exc}", flush=True)
+                continue
+            n_extra += len(got)
+            extra_rows.extend(got)
+    if extra_dirs:
+        print(f"[extra] {n_extra} chunks from {len(extra_dirs)} extra dir(s)", flush=True)
+    return extra_rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument(
+        "--extra-dir",
+        action="append",
+        default=None,
+        help="额外按官方文档切块的 md 目录（可重复）；不写 docs/official_guides",
+    )
+    a = ap.parse_args(argv)
+
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     OFFICIAL_DIR.mkdir(parents=True, exist_ok=True)
-    rows = build_rows()
+    extra_dirs = [
+        Path(d) if Path(d).is_absolute() else WS / d for d in (a.extra_dir or [])
+    ]
+    rows = build_rows(extra_dirs)
     seen: set[str] = set()
     uniq: list[dict] = []
     for r in rows:

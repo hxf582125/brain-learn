@@ -11,6 +11,7 @@ from pathlib import Path
 
 import atomize
 import ingest_forum
+import ingest_official
 import kb_common as kb
 import server
 
@@ -27,6 +28,57 @@ def test_split_keeps_code_block_intact() -> None:
     assert "x_0 = ts_rank(close, 0)" in joined
     assert joined.count("```") % 2 == 0, "代码围栏必须成对，不能被切断"
     assert any("第二节" in c for c in chunks)
+
+
+def test_split_oversized_code_splits_by_line_with_fences() -> None:
+    """超长代码块：按整行分组拆分，每段重新包裹围栏，不劈进行内、不丢行。"""
+    code_lines = [
+        f"x_{i} = ts_rank(close, {i}) + ts_mean(open, {i})" for i in range(120)
+    ]
+    code = "```python\n" + "\n".join(code_lines) + "\n```"
+    text = "## 标题\n\n正文开头。\n\n" + code + "\n\n结尾段。"
+    chunks = kb.split_markdown_safely(text, max_chars=400)
+    # 每个块的围栏必须自成对（0 或 2），不允许出现半块围栏
+    for c in chunks:
+        assert c.count("```") in (0, 2), c[:160]
+    # 代码行一条不丢、顺序不变、没有被劈成两行
+    recovered = [
+        ln
+        for c in chunks
+        for ln in c.splitlines()
+        if ln.strip() and not ln.strip().startswith("```") and ln.startswith("x_")
+    ]
+    assert recovered == code_lines
+
+
+def test_split_indent_code_cluster_kept_intact() -> None:
+    """缩进裸代码：连续缩进行 + 顶格 class/def 头行聚成一簇，行完整不丢、不劈半。"""
+    body = [
+        "class SessionManager:",
+        "    def __init__(self, session):",
+        "        self.session = session",
+        "",
+        "    def refresh(self):",
+        "        with self.lock:",
+        "            self.session.close()",
+    ]
+    text = "## 讨论\n\n正文一段。\n\n" + "\n".join(body) + "\n\n收尾。"
+    chunks = kb.split_markdown_safely(text, max_chars=300)
+    joined = "\n".join(chunks)
+    for ln in body:
+        if ln.strip():
+            assert ln in joined, ln
+    assert "self.session = session" in joined
+    assert "self.session.close()" in joined
+
+
+def test_split_normalizes_nbsp_indentation() -> None:
+    """\\xa0 不间断空格缩进归一为普通空格后，仍能被识别为缩进代码行。"""
+    body = "def refresh():\n\xa0\xa0\xa0\xa0with self.lock:\n\xa0\xa0\xa0\xa0\xa0\xa0self.session.close()"
+    chunks = kb.split_markdown_safely(body, max_chars=300)
+    joined = "\n".join(chunks).replace("\xa0", " ")
+    assert "self.session.close()" in joined
+    assert "with self.lock:" in joined
 
 
 def test_split_does_not_emit_tiny_fragments() -> None:
@@ -335,6 +387,26 @@ def test_openai_llm_reports_missing_config(monkeypatch) -> None:
     monkeypatch.setattr(atomize, "MODEL", "")
     status, resp, err = atomize.call_openai_llm("p", model="", timeout=10)
     assert status is None and resp == "" and "未配置" in err
+
+
+# ------------------------------------------------------------------ 额外目录切块
+def test_collect_extra_rows_chunks_official_doc(tmp_path: Path) -> None:
+    doc = tmp_path / "帮助文章_12345678901234.md"
+    doc.write_text(
+        "# 帮助文章\n\n- **链接**: https://x/articles/12345678901234\n\n正文段落，" + ("内容。" * 40),
+        encoding="utf-8",
+    )
+    rows = ingest_official.collect_extra_rows([tmp_path])
+    assert rows
+    assert all(r["kind"] == "official_doc" for r in rows)
+    assert all(r["post_id"] == "" for r in rows)
+    assert "12345678901234" in rows[0]["source"] or doc.name in rows[0]["source"]
+    assert rows[0]["text"].strip()
+
+
+def test_collect_extra_rows_missing_dir_is_noop(tmp_path: Path) -> None:
+    rows = ingest_official.collect_extra_rows([tmp_path / "nope"])
+    assert rows == []
 
 
 # ------------------------------------------------------------------ AST 校验
