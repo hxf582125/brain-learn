@@ -99,3 +99,6 @@ Thumbs.db
 
 # --- Standalone Browser Extension Bundle (contains 35+ MB data snapshots) ---
 WebDataScope-*/
+staging/forum_import/articles/
+staging/forum_import/posts/
+staging/forum_import/raw/*.json

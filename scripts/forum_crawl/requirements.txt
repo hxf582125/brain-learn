@@ -1,0 +1,9 @@
+# forum_crawl 导入脚本依赖
+#
+# import_webdatascope.py 只做本地 JSON → Markdown 离线转换：
+#   - HTML 清洗使用标准库 html.parser，未引入 beautifulsoup4；
+#   - 不依赖 Playwright / 浏览器，不发起任何网络请求；
+#   - 元数据解析复用 scripts/forum_kb/kb_common.py（随仓库自带，无第三方依赖）。
+#
+# 因此本目录无需额外 pip 安装；如需与 forum_kb 主链路联动（LLM 原子化 / 向量建库），
+# 依赖清单见 ../forum_kb/requirements.txt。
