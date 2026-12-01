@@ -11,6 +11,7 @@ Password/
 *secret*
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 brain.txt

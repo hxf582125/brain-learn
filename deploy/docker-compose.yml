@@ -1,0 +1,41 @@
+# forum_kb 知识库 MCP 常驻服务（Streamable HTTP）。
+# 用法：
+#   1. 本地 conda 环境先完成索引初始化（ingest_official / build_index），产物落在 data/forum_kb/
+#   2. docker compose -f deploy/docker-compose.yml up -d --build
+#   3. Agent MCP 客户端接入：http://localhost:8877/mcp
+services:
+  brain-kb-mcp:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: brain-learn/kb-mcp:latest
+    container_name: brain-kb-mcp
+    restart: unless-stopped
+    ports:
+      # 宿主机 8877（8876 已被现有 brain_docker 占用）→ 容器内 8000
+      - "8877:8000"
+    volumes:
+      # 项目根挂载：代码 + reference/docs 语料 + data/forum_kb 索引产物（本地初始化后直接可读）
+      - ..:/app
+      # BGE 权重与 HF 缓存独立成卷，重建容器不丢权重，避免反复下载
+      - hf_cache:/root/.cache/huggingface
+    environment:
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8000
+      MCP_STREAMABLE_HTTP_PATH: /mcp
+      WQB_KB_PRELOAD: "0"
+      PYTHONUNBUFFERED: "1"
+      # 国内网络走 HF 镜像；权重已在 hf_cache 卷内就位后再置 1（不强制离线）
+      HF_ENDPOINT: "https://hf-mirror.com"
+      HF_HUB_OFFLINE: "0"
+    shm_size: "1g"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+      retries: 3
+
+volumes:
+  hf_cache:

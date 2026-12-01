@@ -46,6 +46,7 @@ try:  # 兼容 `python server.py` 与 `import scripts.forum_kb.server`
         OFFICIAL_TABLE,
         QUERY_INSTRUCTION,
         find_original_md,
+        resolve_model_path,
         row_text_header,
     )
 except ImportError:  # pragma: no cover
@@ -55,6 +56,7 @@ except ImportError:  # pragma: no cover
         OFFICIAL_TABLE,
         QUERY_INSTRUCTION,
         find_original_md,
+        resolve_model_path,
         row_text_header,
     )
 
@@ -63,7 +65,34 @@ from mcp.server.fastmcp import FastMCP
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = str(DB_DIR)
 
-mcp = FastMCP("WQB-Knowledge-Base")
+# --- 传输 / 监听配置（环境变量覆盖，默认 stdio 子进程形态）---
+# MCP_TRANSPORT: stdio | sse | streamable-http（容器常驻接 Agent 用 streamable-http）
+# MCP_HOST / MCP_PORT / MCP_STREAMABLE_HTTP_PATH: 仅 HTTP/SSE 传输生效；
+# 容器内必须绑 0.0.0.0，否则端口映射失效（参照 brain_docker MCP 实证坑）。
+def _read_mcp_config(environ: dict[str, str] | None = None) -> dict[str, object]:
+    env = environ if environ is not None else os.environ
+    transport = (env.get("MCP_TRANSPORT", "stdio") or "stdio").strip() or "stdio"
+    host = (env.get("MCP_HOST", "127.0.0.1") or "127.0.0.1").strip() or "127.0.0.1"
+    try:
+        port = int(env.get("MCP_PORT", "8000"))
+    except ValueError:
+        port = 8000
+    path = (env.get("MCP_STREAMABLE_HTTP_PATH", "/mcp") or "/mcp").strip() or "/mcp"
+    return {"transport": transport, "host": host, "port": port, "path": path}
+
+
+_cfg = _read_mcp_config()
+MCP_TRANSPORT = str(_cfg["transport"])
+MCP_HOST = str(_cfg["host"])
+MCP_PORT = int(_cfg["port"])
+MCP_HTTP_PATH = str(_cfg["path"])
+
+mcp = FastMCP(
+    "WQB-Knowledge-Base",
+    host=MCP_HOST,
+    port=MCP_PORT,
+    streamable_http_path=MCP_HTTP_PATH,
+)
 
 # ==========================================
 # 极致懒加载器：只有工具被调用时才导入重型库并连接
@@ -104,7 +133,7 @@ def get_embedding_model():
         warnings.filterwarnings("ignore")
         from sentence_transformers import SentenceTransformer
 
-        _model_instance = SentenceTransformer("BAAI/bge-small-zh-v1.5")
+        _model_instance = SentenceTransformer(resolve_model_path())
     return _model_instance
 
 
@@ -193,7 +222,9 @@ def search_wqb_official_guidelines(query: str, top_k: int = 15) -> str:
             out.append("=" * 40)
         return "\n".join(out)
     except Exception as exc:  # noqa: BLE001
-        return f"❌ 官方检索失败: {type(exc).__name__}: {exc}"
+        import traceback
+
+        return f"❌ 官方检索失败: {type(exc).__name__}: {exc}\n{traceback.format_exc()}"
 
 
 @mcp.tool()
@@ -302,4 +333,4 @@ if __name__ == "__main__":
         import threading
 
         threading.Thread(target=_deferred_warmup, daemon=True).start()
-    mcp.run()
+    mcp.run(transport=MCP_TRANSPORT)

@@ -15,10 +15,22 @@ reference/forum/admin_posts/*.md ─ingest_official.py──▶ data/forum_kb/of
 
 ## 1. 论坛帖原子化（atomize.py / ingest_forum.py）
 
-用 Antigravity CLI（`agy.exe`，弃用后的 Gemini CLI 继任者；旧 `gemini` npm CLI 报 IneligibleTierError）
-的 `gemini-3.8-flash-medium` 把长帖整理成「痛点 Q + 答案 A」原子对。
+把长帖整理成「痛点 Q + 答案 A」原子对。LLM 走本地 OpenAI 兼容网关（官方
+`openai` SDK 调 `chat.completions`），不依赖任何本地 CLI。
+
+配置写在项目根 `.env`（复制 `.env.example` 填写；`.env` 已被 gitignore 排除，不入库），
+代码内不写死任何地址/密钥/模型；同名环境变量优先级高于 `.env`。
+
+| 变量（`.env` / 环境变量） | 说明 |
+| --- | --- |
+| `WQB_KB_LLM_BASE_URL` | OpenAI 兼容地址，到 `/v1` 层 |
+| `WQB_KB_LLM_API_KEY` | 鉴权 key，本地无鉴权可留空 |
+| `WQB_KB_LLM_MODEL` | 模型名 |
 
 ```powershell
+# 首次：复制模板并填写 .env
+Copy-Item .env.example .env
+
 # 单篇
 python scripts/forum_kb/atomize.py <md_path> <post_id> --out data/forum_kb/qa/<post_id>.qa.md
 # 批量（默认 reference/forum/top100_2026Q4，可续跑、限并发、失败重试）
@@ -26,9 +38,9 @@ python scripts/forum_kb/ingest_forum.py --workers 6 --retries 1
 ```
 
 - 输出格式对齐检索端：`posts/{id} 标题/作者/点赞` 头 + 成对 `Q:`/`A:`（BM25 词法 + 向量双通道）。
-- **长帖切段**：Windows 命令行上限 32,767 字符，超过 `MAX_INPUT_CHARS=18_000` 的帖子按段落切段分别原子化，
-  再按 Q 文本去重合并（上限 30 对/篇）。早期整段直传导致 15 篇长帖 `WinError 206`，切段后全部补齐。
-- 已完成：**265 篇 QA**（Top100 全量 264 + 原帖 44557921849623），`data/forum_kb/ingest_state.json` 记录 done/failed。
+- **长帖切段**：超过 `MAX_INPUT_CHARS=18_000` 的帖子按段落切段分别原子化，
+  再按 Q 文本去重合并（上限 30 对/篇），控制单次生成长度与延迟。
+- 状态：论坛 QA 尚未生成；`data/forum_kb/ingest_state.json` 记录 done/failed，支持断点续跑。
 
 ## 2. 官方层切块（ingest_official.py）
 
@@ -64,13 +76,24 @@ python scripts/forum_kb/verify_mcp.py     # stdio 端到端验收（握手 + 两
 | `search_wqb_official_guidelines(query, top_k=15)` | 最高优先级：官方红线/参数准则 | 先按 `kind='official_doc'` 检索官方准则，再补管理员帖；官方块始终排在前面；返回注入当日日期 |
 | `search_wqb_forum_experience(query, top_k=10)` | 次高优先级：社区经验 | 候选池 `max(top_k*3,30)` 按帖子 ID 去重 → 前 7 篇核心命中 + 其余随机采样 → 按 ID 回读 `reference/forum` 完整原文（6000 字符上限） |
 
-挂载（`antigravity.json` / `claude_desktop_config.json`）：
+### 两种传输形态
+
+- **stdio（默认，本地 IDE/Agent 子进程）**：`python scripts/forum_kb/server.py`，由 MCP 客户端拉起。
+- **Streamable HTTP（Docker 常驻，Agent 经 URL 接入）**：环境变量 `MCP_TRANSPORT=streamable-http`、`MCP_HOST=0.0.0.0`、`MCP_PORT=8000`、`MCP_STREAMABLE_HTTP_PATH=/mcp`；容器部署见 [deploy/README.md](../../deploy/README.md)。
+
+stdio 挂载示例（`antigravity.json` / `claude_desktop_config.json`，路径按本机实际改）：
 
 ```json
 {"mcpServers": {"wqb-knowledge-base": {
   "command": "python",
-  "args": ["C:/Wq/WorldQuant Brain/scripts/forum_kb/server.py"],
+  "args": ["D:/code/brain-learn/scripts/forum_kb/server.py"],
   "env": {"PYTHONUNBUFFERED": "1"}}}}
+```
+
+HTTP 客户端条目：
+
+```json
+{"mcpServers": {"brain-kb": {"type": "http", "url": "http://localhost:8877/mcp"}}}
 ```
 
 ## 5. 三个实证坑（都已在代码里绕开）
@@ -89,5 +112,5 @@ python scripts/forum_kb/verify_mcp.py     # stdio 端到端验收（握手 + 两
 ## 6. 测试
 
 ```powershell
-python -m pytest scripts/forum_kb/tests -q    # 15 passed：切块/QA 校验/批量计划/MCP 装配/AST 懒加载红线
+python -m pytest scripts/forum_kb/tests -q    # 20 passed：切块/QA 校验/批量计划/LLM openai 通道与配置校验/MCP 装配/AST 懒加载红线
 ```

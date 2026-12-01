@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""LLM 原子化：用 Antigravity CLI (agy.exe, gemini-3.8-flash) 把论坛帖子整理成原子 QA 索引。
+"""LLM 原子化：把论坛帖子整理成原子 QA 索引。
+
+走本地 OpenAI 兼容网关（官方 openai SDK 调用 chat.completions），不依赖任何本地 CLI。
 
 用法:
   python scripts/forum_kb/atomize.py <md_path> <post_id> --out <out_qa_md> [--model M] [--retries 2]
@@ -9,10 +11,8 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import time
@@ -23,11 +23,21 @@ try:  # 兼容 `python scripts/forum_kb/atomize.py` 与 `import scripts.forum_kb
 except ImportError:  # pragma: no cover
     from kb_common import extract_meta, sanitize_qa, validate_qa_text
 
-AGY = os.environ.get("WQB_KB_AGY") or os.path.join(
-    os.path.expanduser("~"), ".gemini", "bin", "agy.exe"
-)
-MODEL = os.environ.get("WQB_KB_LLM_MODEL", "gemini-3.8-flash-medium")
-WORKDIR = str(Path(__file__).resolve().parents[2])
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover
+    def load_dotenv(*_a, **_k) -> None:  # type: ignore[missing-docstring]
+        return None
+
+# 项目根 .env 优先注入环境变量；已存在的环境变量不被覆盖。
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(_PROJECT_ROOT / ".env")
+
+# OpenAI 兼容 LLM 通道（本地网关）：官方 openai SDK 调 chat.completions。
+# 三个值均从环境变量 / .env 读取，代码内不写死；base_url 约定到 /v1 层。
+LLM_BASE_URL = os.environ.get("WQB_KB_LLM_BASE_URL", "").rstrip("/")
+LLM_API_KEY = os.environ.get("WQB_KB_LLM_API_KEY", "")
+MODEL = os.environ.get("WQB_KB_LLM_MODEL", "")
 
 # 单篇帖子单次喂给模型的字符上限（Windows 命令行 32K 上限 + 控制单次延迟）
 MAX_INPUT_CHARS = 18_000
@@ -124,49 +134,29 @@ def merge_qa_parts(parts: list[str], post_id: str, max_pairs: int = 30) -> str:
     return "\n".join(out).strip() + "\n"
 
 
-def parse_agy_output(stdout: str):
-    """从 agy --output-format json 的 stdout 里解析 response / status。"""
-    s = (stdout or "").strip()
-    if not s:
-        return None, ""
+def call_openai_llm(
+    prompt: str, model: str = MODEL, timeout: int = 600
+) -> tuple[str | None, str, str]:
+    """经官方 openai SDK 调本地 OpenAI 兼容网关，返回 (status, response, err_tail)。"""
+    if not LLM_BASE_URL or not model:
+        return None, "", "llm_error: 未配置 WQB_KB_LLM_BASE_URL / WQB_KB_LLM_MODEL（请在项目根 .env 填写）"
+    from openai import OpenAI
+
     try:
-        j = json.loads(s)
-        return j.get("status"), j.get("response", "")
-    except Exception:
-        pass
-    m = re.search(r"\{.*\}", s, re.S)
-    if m:
-        try:
-            j = json.loads(m.group(0))
-            return j.get("status"), j.get("response", "")
-        except Exception:
-            pass
-    return None, s
-
-
-def call_agy(prompt: str, model: str = MODEL, timeout: int = 600) -> tuple[str | None, str, str]:
-    """调用 agy CLI，返回 (status, response, stderr_tail)。"""
-    cmd = [
-        AGY,
-        "--model",
-        model,
-        "--print",
-        prompt,
-        "--output-format",
-        "json",
-        "--dangerously-skip-permissions",
-    ]
-    r = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=WORKDIR,
-        timeout=timeout,
-    )
-    status, resp = parse_agy_output(r.stdout)
-    return status, resp, (r.stderr or "").strip()[-400:]
+        client = OpenAI(
+            base_url=LLM_BASE_URL,
+            api_key=LLM_API_KEY or "not-required",
+            timeout=timeout,
+        )
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.2,
+        )
+        content = resp.choices[0].message.content
+        return "ok", (content or "").strip(), ""
+    except Exception as exc:  # noqa: BLE001
+        return None, "", f"llm_error:{type(exc).__name__}: {str(exc)[:200]}"
 
 
 def atomize_one(
@@ -197,12 +187,9 @@ def atomize_one(
         prompt = build_prompt(part, post_id, title, author, votes, info)
         for attempt in range(1, retries + 2):
             try:
-                status, resp, err = call_agy(prompt, model=model, timeout=timeout)
-            except subprocess.TimeoutExpired:
-                reason = "timeout"
-                status, resp, err = None, "", "timeout"
+                status, resp, err = call_openai_llm(prompt, model=model, timeout=timeout)
             except Exception as exc:  # noqa: BLE001
-                reason = f"spawn_error:{type(exc).__name__}"
+                reason = f"call_error:{type(exc).__name__}"
                 status, resp, err = None, "", str(exc)[:200]
             if resp:
                 cand = sanitize_qa(resp, post_id)

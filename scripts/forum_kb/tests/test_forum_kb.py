@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """scripts/forum_kb 单测：切块 / QA 校验 / 批量计划 / MCP 懒加载与检索装配。
 
-约束：不联网、不加载 torch、不调用 Antigravity CLI。
+约束：不联网、不加载 torch；LLM 通道用 mock 的 openai 客户端，不发起真实请求。
 """
 from __future__ import annotations
 
@@ -229,6 +229,112 @@ def test_tools_report_missing_index_gracefully(monkeypatch) -> None:
 def test_empty_query_short_circuits() -> None:
     assert "query 为空" in server.search_wqb_official_guidelines("  ")
     assert "query 为空" in server.search_wqb_forum_experience("")
+
+
+# ------------------------------------------------------------------ MCP 传输配置
+def test_mcp_config_defaults_to_stdio_localhost() -> None:
+    cfg = server._read_mcp_config({})
+    assert cfg["transport"] == "stdio"
+    assert cfg["host"] == "127.0.0.1"
+    assert cfg["port"] == 8000
+    assert cfg["path"] == "/mcp"
+
+
+def test_mcp_config_reads_http_env_and_port_fallback() -> None:
+    cfg = server._read_mcp_config(
+        {
+            "MCP_TRANSPORT": "streamable-http",
+            "MCP_HOST": "0.0.0.0",
+            "MCP_PORT": "9100",
+            "MCP_STREAMABLE_HTTP_PATH": "/kb",
+        }
+    )
+    assert cfg["transport"] == "streamable-http"
+    assert cfg["host"] == "0.0.0.0"
+    assert cfg["port"] == 9100
+    assert cfg["path"] == "/kb"
+
+    bad = server._read_mcp_config({"MCP_PORT": "not-a-port"})
+    assert bad["port"] == 8000
+
+
+# ------------------------------------------------------------------ LLM 通道
+class _FakeMessage:
+    def __init__(self, content: str):
+        self.content = content
+
+
+class _FakeChoice:
+    def __init__(self, content: str):
+        self.message = _FakeMessage(content)
+
+
+class _FakeCompletion:
+    def __init__(self, content: str):
+        self.choices = [_FakeChoice(content)]
+
+
+class _FakeCompletions:
+    def __init__(self, captured: dict):
+        self._captured = captured
+
+    def create(self, **kwargs):
+        self._captured.update(kwargs)
+        return _FakeCompletion("posts/7 标题:x\n\nQ: q\nA: a")
+
+
+class _FakeChat:
+    def __init__(self, captured: dict):
+        self.completions = _FakeCompletions(captured)
+
+
+class _FakeOpenAIClient:
+    def __init__(self, captured: dict, **kwargs):
+        captured["ctor"] = kwargs
+        self.chat = _FakeChat(captured)
+
+
+def _patch_openai(monkeypatch, captured: dict, raise_exc: Exception | None = None):
+    import openai
+
+    def _factory(**kwargs):
+        if raise_exc is not None:
+            raise raise_exc
+        return _FakeOpenAIClient(captured, **kwargs)
+
+    monkeypatch.setattr(openai, "OpenAI", _factory)
+
+
+def test_openai_llm_parses_choices_content(monkeypatch) -> None:
+    monkeypatch.setattr(atomize, "LLM_BASE_URL", "http://127.0.0.1:8317/v1")
+    monkeypatch.setattr(atomize, "LLM_API_KEY", "secret")
+    captured: dict = {}
+    _patch_openai(monkeypatch, captured)
+
+    status, resp, err = atomize.call_openai_llm("prompt", model="deepseek-v4.1-flash", timeout=10)
+    assert status == "ok" and "posts/7" in resp and err == ""
+    assert captured["ctor"]["base_url"] == "http://127.0.0.1:8317/v1"
+    assert captured["ctor"]["api_key"] == "secret"
+    assert captured["model"] == "deepseek-v4.1-flash"
+    assert captured["messages"][0]["content"] == "prompt"
+    assert captured["temperature"] == 0.2
+
+
+def test_openai_llm_reports_error(monkeypatch) -> None:
+    monkeypatch.setattr(atomize, "LLM_BASE_URL", "http://127.0.0.1:8317/v1")
+    monkeypatch.setattr(atomize, "LLM_API_KEY", "")
+    captured: dict = {}
+    _patch_openai(monkeypatch, captured, raise_exc=RuntimeError("boom"))
+
+    status, resp, err = atomize.call_openai_llm("p", timeout=10)
+    assert status is None and resp == "" and "llm_error" in err
+
+
+def test_openai_llm_reports_missing_config(monkeypatch) -> None:
+    monkeypatch.setattr(atomize, "LLM_BASE_URL", "")
+    monkeypatch.setattr(atomize, "MODEL", "")
+    status, resp, err = atomize.call_openai_llm("p", model="", timeout=10)
+    assert status is None and resp == "" and "未配置" in err
 
 
 # ------------------------------------------------------------------ AST 校验

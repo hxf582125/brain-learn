@@ -56,10 +56,13 @@ async def _run() -> int:
                 for ln in head:
                     print("  " + ln[:120])
                 if name.endswith("forum_experience"):
-                    ok = "文章正文内容" in text or "未找到原始 Markdown" in text
-                    print(f"  [back-ref] {'OK' if ok else 'MISSING'}")
-                    if not ok:
-                        return 1
+                    if "表不存在" in text:
+                        print("  [back-ref] SKIP（论坛表未建，预期空表状态）")
+                    else:
+                        ok = "文章正文内容" in text or "未找到原始 Markdown" in text
+                        print(f"  [back-ref] {'OK' if ok else 'MISSING'}")
+                        if not ok:
+                            return 1
                 if not text or text.startswith("❌"):
                     return 1
     print("\n[VERIFY_OK] MCP stdio round-trip passed")

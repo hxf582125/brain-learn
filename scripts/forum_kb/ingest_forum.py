@@ -7,7 +7,7 @@
 
 特性:
   - 已存在且校验通过的 QA 直接跳过（断点续跑）；
-  - 并发受控（默认 4，避免 Antigravity CLI 本地状态与账号配额抖动）；
+  - 并发受控（默认 4，避免本地 LLM 网关并发压力与配额抖动）；
   - 失败记录进 ingest_state.json，退出码非 0 便于巡检发现。
 """
 from __future__ import annotations

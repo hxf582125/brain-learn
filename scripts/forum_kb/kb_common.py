@@ -25,9 +25,18 @@ ADMIN_DIR = REFERENCE_FORUM / "admin_posts"
 OFFICIAL_GUIDES_DIR = WS / "docs" / "official_guides"
 
 MODEL_NAME = "BAAI/bge-small-zh-v1.5"
+MODEL_DIR = WS / "data" / "forum_kb" / "model" / MODEL_NAME.split("/")[-1]
 QUERY_INSTRUCTION = "为这个句子生成表示以用于检索相关文章："
 OFFICIAL_TABLE = "wqb_official_guides"
 FORUM_TABLE = "wqb_forum_experiences"
+
+
+def resolve_model_path() -> str:
+    """本地模型目录优先（彻底离线，不向 hub 发联网 HEAD/processor 探测）；
+    缺失时回退 HF repo id（首次需联网下载，走 HF_ENDPOINT 镜像）。"""
+    if MODEL_DIR.is_dir() and (MODEL_DIR / "config.json").exists():
+        return str(MODEL_DIR)
+    return MODEL_NAME
 
 POST_ID_RE = re.compile(r"posts/(\d+)")
 TRAILING_ID_RE = re.compile(r"_(\d{8,})\.md$")

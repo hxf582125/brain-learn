@@ -23,20 +23,24 @@ try:  # 兼容两种导入方式
         DB_DIR,
         FORUM_TABLE,
         MODEL_NAME,
+        MODEL_DIR,
         OFFICIAL_DIR,
         OFFICIAL_TABLE,
         QUERY_INSTRUCTION,
         load_qa_docs,
+        resolve_model_path,
     )
 except ImportError:  # pragma: no cover
     from kb_common import (
         DB_DIR,
         FORUM_TABLE,
         MODEL_NAME,
+        MODEL_DIR,
         OFFICIAL_DIR,
         OFFICIAL_TABLE,
         QUERY_INSTRUCTION,
         load_qa_docs,
+        resolve_model_path,
     )
 
 META_PATH = DB_DIR / "index_meta.json"
@@ -64,8 +68,13 @@ def load_model():
     from sentence_transformers import SentenceTransformer
 
     t0 = time.time()
-    model = SentenceTransformer(MODEL_NAME)
-    log(f"[model] loaded {MODEL_NAME} in {time.time() - t0:.1f}s")
+    model = SentenceTransformer(resolve_model_path())
+    # 首次从 hub 下载后，把权重固化到项目本地模型目录，供容器挂载与纯离线复用。
+    if not MODEL_DIR.exists():
+        MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        model.save(str(MODEL_DIR))
+        log(f"[model] persisted local weights to {MODEL_DIR}")
+    log(f"[model] loaded {resolve_model_path()} in {time.time() - t0:.1f}s")
     return model
 
 
@@ -82,7 +91,12 @@ def build_table(db, name: str, rows: list[dict], model) -> int:
     import lancedb  # noqa: F401  (确保依赖存在)
 
     if not rows:
-        log(f"[{name}] no rows, skip")
+        # 无新数据时清掉陈旧表，避免上一轮的旧索引残留在空库中被检索到。
+        if name in db.list_tables():
+            db.drop_table(name)
+            log(f"[{name}] dropped stale table (no rows)")
+        else:
+            log(f"[{name}] no rows, skip")
         return 0
     vecs = encode(model, [r["text"] for r in rows])
     payload = []
