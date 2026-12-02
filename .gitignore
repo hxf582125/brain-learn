@@ -102,3 +102,4 @@ WebDataScope-*/
 staging/forum_import/articles/
 staging/forum_import/posts/
 staging/forum_import/raw/*.json
+docs/official_guides/operators/

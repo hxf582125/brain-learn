@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -30,6 +31,48 @@ except ImportError:  # pragma: no cover
         chunk_admin_post,
         chunk_official_doc,
     )
+
+# ---------------------------------------------------------------- 噪音排除
+# 仅作用于 --extra-dir 纳入的 Help Center 文章；guides 与 admin_post 不套用。
+# 排除的是顾问行政/入职/薪酬/推荐/背调/账号等与因子研究无关的帖子；源 md 不删除，
+# 只是不切块进库。`Report an error` 一类排错帖保留（技术报错与并发/登录限制相关）。
+NOISE_TOP_CATEGORIES = {
+    "Process to become a BRAIN consultant",
+    "Getting Started for Consultants",
+    "Hall of Fame",
+}
+NOISE_GENERAL_SUBCATEGORIES = {
+    "Compensation",
+    "Quarterly payments",
+    "Referral Program",
+    "Background check to become a consultant",
+    "Admin",
+    "Account-related",
+    "Career Opportunity",
+    "Webinars",
+    "Research consultant role",
+    "Vision",
+}
+_CATEGORY_RE = re.compile(r"\*\*分类路径\*\*:\s*(.+)")
+
+
+def _article_category(path: Path) -> tuple[str, str]:
+    """从文章头提取 `一级分类 / 二级分类`；无分类路径时返回 ("", "")。"""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    m = _CATEGORY_RE.search(text)
+    if not m:
+        return "", ""
+    parts = [x.strip() for x in m.group(1).split("/")]
+    return parts[0], (parts[1] if len(parts) > 1 else "")
+
+
+def _is_noise_article(path: Path) -> bool:
+    top, sub = _article_category(path)
+    if top in NOISE_TOP_CATEGORIES:
+        return True
+    if top == "General FAQs" and sub in NOISE_GENERAL_SUBCATEGORIES:
+        return True
+    return False
 
 
 def _rel_or_fallback(p: Path) -> str:
@@ -70,12 +113,16 @@ def collect_extra_rows(extra_dirs: list[Path] | None) -> list[dict]:
     """额外目录（如 staging/forum_import/articles）按官方文档切块，不做 LLM 原子化。"""
     extra_rows: list[dict] = []
     n_extra = 0
+    n_noise = 0
     for extra in extra_dirs or []:
         if not extra.exists():
             print(f"[extra] missing dir skipped: {extra}", flush=True)
             continue
         for p in sorted(extra.glob("*.md")):
             rel = _rel_or_fallback(p)
+            if _is_noise_article(p):
+                n_noise += 1
+                continue
             try:
                 got = chunk_official_doc(p, rel)
             except Exception as exc:  # noqa: BLE001
@@ -84,7 +131,11 @@ def collect_extra_rows(extra_dirs: list[Path] | None) -> list[dict]:
             n_extra += len(got)
             extra_rows.extend(got)
     if extra_dirs:
-        print(f"[extra] {n_extra} chunks from {len(extra_dirs)} extra dir(s)", flush=True)
+        print(
+            f"[extra] {n_extra} chunks from {len(extra_dirs)} extra dir(s); "
+            f"{n_noise} noise articles excluded",
+            flush=True,
+        )
     return extra_rows
 
 

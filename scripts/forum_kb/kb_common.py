@@ -30,6 +30,10 @@ QUERY_INSTRUCTION = "为这个句子生成表示以用于检索相关文章："
 OFFICIAL_TABLE = "wqb_official_guides"
 FORUM_TABLE = "wqb_forum_experiences"
 
+# admin_post 单块字符上限：超过即视为不可拆超巨块（单行代码/序列化 blob），
+# 进库后向量会被 512 token 窗口截断成噪声，整块丢弃；源 md 保留在磁盘不删。
+ADMIN_CHUNK_CHAR_CEILING = 4000
+
 
 def resolve_model_path() -> str:
     """本地模型目录优先（彻底离线，不向 hub 发联网 HEAD/processor 探测）；
@@ -334,6 +338,8 @@ def chunk_admin_post(path: Path, rel: str, max_chunks: int = 10) -> list[dict]:
     title, author, votes = extract_meta(text)
     header = f"posts/{post_id} 标题:{title} 作者:{author} 点赞:{votes} 类型:管理员原创帖"
     chunks = split_markdown_safely(text)
+    # 仅 admin_post 路径：丢弃超上限的不可拆巨块；official_doc 切块逻辑不受影响。
+    chunks = [c for c in chunks if len(c) <= ADMIN_CHUNK_CHAR_CEILING]
     if len(chunks) > max_chunks:
         chunks = chunks[:max_chunks] + ["（原文过长，以上为前 %d 块，完整原文见 %s）" % (max_chunks, rel)]
     rows = []

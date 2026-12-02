@@ -100,6 +100,47 @@ def test_chunk_admin_post_caps_chunks(tmp_path: Path) -> None:
     assert rows[0]["post_id"] == "42184733027991"
 
 
+def test_chunk_admin_post_drops_oversized_blob() -> None:
+    """单行不可拆 blob（序列化/超长代码行）超上限后整块丢弃，不进库当噪声向量。
+
+    注意：切块器按空行成块，短段落会被并入相邻巨块；混合帖里被并入的短段随之丢弃，
+    这是当前切块语义，不为此改成分行/分字符拆分（避免影响其他生成逻辑）。
+    """
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        blob = Path(td) / "R002_巨块_42184733027992.md"
+        blob.write_text(
+            "# 巨块帖\n\n- **作者**: WL13229\n- **发布时间/热度**: 1个月前, 得票: 3\n\n"
+            "## 单行序列化\n\n" + "X" * 10_000 + "\n",
+            encoding="utf-8",
+        )
+        rows = kb.chunk_admin_post(blob, "reference/forum/admin_posts/R002_巨块_42184733027992.md")
+        assert rows == [], "纯巨块帖应整块丢弃"
+
+        clean = Path(td) / "R003_正常_42184733027993.md"
+        clean.write_text(
+            "# 正常帖\n\n- **作者**: WL13229\n- **发布时间/热度**: 1个月前, 得票: 3\n\n"
+            "## 小节\n\n" + "正文内容。" * 60 + "\n",
+            encoding="utf-8",
+        )
+        kept = kb.chunk_admin_post(clean, "reference/forum/admin_posts/R003_正常_42184733027993.md")
+        assert kept, "正常帖不应被误删"
+        assert all(len(r["text"]) <= kb.ADMIN_CHUNK_CHAR_CEILING + 200 for r in kept)
+
+
+def test_ingest_official_flags_noise_articles(tmp_path: Path) -> None:
+    """按分类路径排除顾问行政/入职/荣誉类 FAQ；技术排错帖保留。"""
+    comp = tmp_path / "Compensation_x_7234302353047.md"
+    comp.write_text("# T\n\n- **分类路径**: General FAQs / Compensation\n", encoding="utf-8")
+    err = tmp_path / "Error_x_5971935347735.md"
+    err.write_text("# T\n\n- **分类路径**: General FAQs / Report an error\n", encoding="utf-8")
+    hoam = tmp_path / "HoF_x_33000000000000.md"
+    hoam.write_text("# T\n\n- **分类路径**: Hall of Fame / Top\n", encoding="utf-8")
+    assert ingest_official._is_noise_article(comp)
+    assert not ingest_official._is_noise_article(err)
+    assert ingest_official._is_noise_article(hoam)
+
+
 # ------------------------------------------------------------------ QA 校验
 def test_validate_qa_accepts_well_formed_text() -> None:
     ok_text = (
