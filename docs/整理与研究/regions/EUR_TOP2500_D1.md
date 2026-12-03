@@ -46,7 +46,7 @@
   - **`6XG8EML5`**：`group_zscore(ts_mean(value_momentum_region_percentile, 22), subindustry)` → **`Sharpe = +2.66, 2Y = +2.07, Fit = +2.31, TO = 3.13%, Margin = +60.53bp`** — **仅差 1 项 `LOW_SUB_UNIVERSE_SHARPE (1.04)`**！
   - **`np6JW77q`**：`operating_efficiency_component_percentile` → **`Sharpe = +1.85, 2Y = +1.79, Fit = +1.25, TO = 2.80%, Margin = +40.73bp`** — **仅差 1 项 `LOW_SUB_UNIVERSE_SHARPE (0.75)`**！
   - **`kq87KjPK`**：`operating_efficiency_component_percentile` → **`Sharpe = +1.70, 2Y = +1.85, Fit = +1.03, TO = 1.74%, Margin = +52.92bp`** — **仅差 1 项 `LOW_SUB_UNIVERSE_SHARPE (0.64)`**！
-  - **立即启动 Stage-3 Sub-Universe 专项解救（[stage23_refiner.py](../../../wq_research_v2/src/wq_research_v2/stage23_refiner.py)）**：采用嵌套分组 `group_cartesian_product(country, industry/subindustry)` + 宇宙切换 `EUR/TOP1200` / `EUR/TOP800` + 小幅参数微调（`decay ∈ {0,2,4,6}`、`truncation ∈ {0.04,0.06,0.08}`、`signed_power 0.5/0.75`）+ `val_mom × op_eff` ATOM 双支，直取 `0 FAIL` 可打 `Useful` 候选！
+  - **立即启动 Stage-3 Sub-Universe 专项解救（`stage23_refiner.py`）**：采用嵌套分组 `group_cartesian_product(country, industry/subindustry)` + 宇宙切换 `EUR/TOP1200` / `EUR/TOP800` + 小幅参数微调（`decay ∈ {0,2,4,6}`、`truncation ∈ {0.04,0.06,0.08}`、`signed_power 0.5/0.75`）+ `val_mom × op_eff` ATOM 双支，直取 `0 FAIL` 可打 `Useful` 候选！
 
 - **2026-11-25 21:16（`TOP1200` 对比实证 & 切换专注 `EUR + USA` 双方向独占运行）**：
   - Stage-3 首波实测：`EUR / TOP1200 / model25` 将 `value_momentum_region_percentile` Sharpe 从 `3.16` 降至 `1.26`（`vRYq23qw`, `2Y=0.85`），证明**核心超额仍在 `TOP2500` 中大盘+次优盘结构中，不宜直接切小宇宙 `TOP1200`**！
@@ -62,7 +62,7 @@
       - **仅凭 `REVERSION_AND_MOMENTUM` + 双支 `min(rank(val_mom), rank(op_eff))`（`WjYqLeGo`）就把 `PC` 砍降 `-0.166` 至 `0.7815`（距 `< 0.70` 仅差 `0.08`！）**
   - **本轮精准方向修正**：
     1. **下线低天花板 `EUR / price_signal_dl`**（`148` FULL，`0` 条 `≥1.25`，最高 `1.22`、`max_fit=0.36`）；
-    2. **上线 `S3-r2-EUR-M25PCA/B` 专项压 PC 组合包**（[stage23_refiner.py](../../../wq_research_v2/src/wq_research_v2/stage23_refiner.py)）：将 `WjYqLeGo` 与 `pwWXv5Kq` 两大已验真降 PC 杠杆叠加 **`STATISTICAL` / `SLOW_AND_FAST` / `CROWDING` / `FAST`** 风险模型中性化 + **`signed_power(..., 2/0.5)`** + **`ts_av_diff(..., 126)`** + **`vector_neut(..., rank(ts_mean(returns, 22)))`** + **跨数据集融合超低拥挤 `EUR / model238`（SmartHoldings，`cov=96.27%`, `aCnt=0..2`！）**，目标把 `PC` 从 `0.7815` 压穿 `< 0.68` 直取可打 `Useful` 的全绿正交因子！
+    2. **上线 `S3-r2-EUR-M25PCA/B` 专项压 PC 组合包**（`stage23_refiner.py`）：将 `WjYqLeGo` 与 `pwWXv5Kq` 两大已验真降 PC 杠杆叠加 **`STATISTICAL` / `SLOW_AND_FAST` / `CROWDING` / `FAST`** 风险模型中性化 + **`signed_power(..., 2/0.5)`** + **`ts_av_diff(..., 126)`** + **`vector_neut(..., rank(ts_mean(returns, 22)))`** + **跨数据集融合超低拥挤 `EUR / model238`（SmartHoldings，`cov=96.27%`, `aCnt=0..2`！）**，目标把 `PC` 从 `0.7815` 压穿 `< 0.68` 直取可打 `Useful` 的全绿正交因子！
     3. **接入 `EUR_M238_SMARTHOLDINGS_NORM`**（8 个 `aCnt=0..3`、`cov=96.27%` 的 `_d1` 干净 MATRIX 字段，直补 `EUR / model 1.3×, 0 OS` 空白塔）。
 
 - **2026-11-26 00:41（2 小时定时审计 #1 · 重大里程碑：首条 100% 全绿 `Useful` 因子 `RR5QjWYz` 诞生并完成平台打标写别名！）**：

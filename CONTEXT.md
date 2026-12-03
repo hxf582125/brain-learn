@@ -1,15 +1,17 @@
 # WorldQuant BRAIN Research Context & Domain Language
 
-This file defines the canonical domain terms across `wq_research_v2/`, `docs/整理与研究/`, and any future local GUI or assistant workflows.
+本文件定义本仓库（纯知识库）使用的规范域术语。七层次等核心词汇见 [`GLOSSARY.md`](GLOSSARY.md)；
+平台官方定义见 `docs/official_guides/BRAIN_OFFICIAL_GLOSSARY.md`。
 
-## Canonical Terms
+## 平台操作概念
 
-- **Formal Alpha Submission**: Calling `POST /alphas/{id}/submit`. Permanently prohibited for all automated scripts and agents; always performed manually by the user on the BRAIN platform.
-- **Alpha Pre-Submission Check**: Calling read-only `GET /alphas/{id}/check` and `GET /alphas/{id}/correlations/prod` to evaluate readiness without submitting. Never shorten to "submit".
-- **Alpha Labeling**: Offline/local classification (`RA`, `PPA`, `ATOM`, `GATE4_CANDIDATE_FOR_MANUAL_REVIEW`).
-- **Remote Rename Application**: Calling `PATCH /alphas/{id}` (`set_alpha_properties`) to update name/tags/description. Disabled by default; requires explicit per-action user confirmation.
-- **WorldQuant Credential**: The BRAIN platform account secret stored in `Password/config.yaml` (gitignored) or environment variables `WQ_USERNAME` / `WQ_PASSWORD`. Never log, display, or commit.
-- **Valid Completed Alpha (4,000/day metric)**: A unique `(normalized_expression, full_settings)` `FULL`-mode simulation on `Delay = 1` returning a valid `alpha_id` and finite `Sharpe`, `Fitness`, `Turnover`, and `Margin`, attributed to its first confirmed `America/New_York` (EST 00:00) platform date.
-- **Quick Screened Alpha**: A `QUICK`-mode (`visualization=false`) simulation tracked separately from `Valid Completed`.
-- **STOP_EARLY / FAST_DEMOTED**: Budget-protection early stop (e.g., Stage-0 24–40 probe or flat-PnL kill), distinct from formal 200-sample `SCOPE_BLACKLISTED`.
-- **RESULTS_UNOBSERVED**: Terminal state after 1 read-only reconciliation attempt following `429 / 5xx / timeout / missing ID`; never resend blindly and never count in the 200-sample denominator.
+- **Formal Alpha Submission**：调用 `POST /alphas/{id}/submit`。所有自动化脚本与 Agent 永久禁止；提交只能由用户在 BRAIN 平台手动完成。
+- **Alpha Pre-Submission Check**：调用只读的 `GET /alphas/{id}/check` 与 `GET /alphas/{id}/correlations/prod` 评估就绪度，不提交。不可简称为 "submit"。
+- **Alpha Labeling**：离线 / 本地分类（`RA`、`PPA`、`ATOM`、`GATE4_CANDIDATE_FOR_MANUAL_REVIEW`）。
+- **Remote Rename Application**：调用 `PATCH /alphas/{id}`（`set_alpha_properties`）更新名称 / 标签 / 描述。默认禁用，需逐次明确的用户确认。
+- **WorldQuant Credential**：存于 `Password/config.yaml`（gitignore）或环境变量 `WQ_USERNAME` / `WQ_PASSWORD` 的平台账号密钥。绝不记录、展示或提交。
+
+## 知识库边界
+
+- 本仓库代码只做语料切块、QA 原子化、向量检索与模板骨架抽取；不仿真、不提交、不打标签、不维护挖掘批次台账状态机。
+- 算子存在性 / 可调用性只认官方实时 `get_operators`；知识库内的算子说明仅作语义与用法参考。

@@ -7,7 +7,7 @@ Domain terms for this WorldQuant BRAIN D1 research repo. `AGENTS.md` is authorit
 - **Dataset** — a vendor/model data package on the platform (e.g. `model25`, `model31`).
 - **Data Field** — one column inside a Dataset (`MATRIX` or `VECTOR`).
 - **Operator** — a platform function (`rank`, `group_zscore`, ...). Never blacklisted as such; a usage *context* can be demoted.
-- **Template** — an expression skeleton with field/number slots (`group_zscore(ts_mean({x}, 22), subindustry)`), with a named source (王哥 skill, Admin post, Top100 advisor, internal).
+- **Template** — an expression skeleton with field/number slots (`group_zscore(ts_mean({x}, 22), subindustry)`), with a named source (Admin post, Top100 advisor, forum summary, internal).
 - **Expression** — a Template instantiated with concrete fields and numbers.
 - **Simulation Settings** — region, universe, delay, neutralization, decay, truncation, mode.
 - **Alpha** — a simulated Expression + Settings with an Alpha ID and results.

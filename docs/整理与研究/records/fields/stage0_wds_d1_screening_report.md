@@ -2,14 +2,14 @@
 
 > [!IMPORTANT]
 > - **严格 D1-Only 锁定**：本次筛选由 `wq_research_v2` 离线执行（`python -m wq_research_v2 screen fields --region GLB,ASI,CHN,DEU,GBR --top 20 --export`），全流程强制锁定 **`delay = 1`**，零平台回测消耗，零 D0 污染。
-> - **结构化输出产物**：完整机读队列已导出至 [stage0_d1_queue_v1.json](file:///C:/Wq/WorldQuant%20Brain/data/exports/stage0_d1_queue_v1.json)（Schema: `stage0_d1_queue_v1`）。
+> - **结构化输出产物**：完整机读队列曾导出为 `stage0_d1_queue_v1.json`（Schema: `stage0_d1_queue_v1`，旧引擎本地产物，已剥离，不随库留存）。
 > - **关键时效红线**：`Alphas=0` 免每日额度窗口于 **`2026-12-06`** 冻结截止（剩余 11 天）；实盘跑批前须叠加 `FLD-P1`~`FLD-P4` 的实时 `dateCoverage ≥ 0.60`（5 年覆盖）与非数值陷阱字段拦截。
 
 ---
 
 ## 1. 方法论与四重差距规则（复用现有工具零重写）
 
-本流水线通过 [wds_adapter.py](file:///C:/Wq/WorldQuant%20Brain/wq_research_v2/src/wq_research_v2/wds_adapter.py) 与 [field_screener.py](file:///C:/Wq/WorldQuant%20Brain/wq_research_v2/src/wq_research_v2/field_screener.py) 直接复用 `legacy_core/Core/tools/webdata_quality/webdata_quality.py` 与 `scripts/tools/webdata_unexploited_analytics.py`，在 `WebDataScope-1.0.6/data`（`info_data.bin` 截至 `2026-02-19`、`osis_data.bin` 截至 `2025-10-19`、145 个有效 D1 精确字段 `.bin` 归档）上融合以下规则：
+本流水线通过旧引擎 `wds_adapter.py` 与 `field_screener.py`（已剥离，仅历史坐标）直接复用 `legacy_core/Core/tools/webdata_quality/webdata_quality.py` 与 `scripts/tools/webdata_unexploited_analytics.py`，在 `WebDataScope-1.0.6/data`（`info_data.bin` 截至 `2026-02-19`、`osis_data.bin` 截至 `2025-10-19`、145 个有效 D1 精确字段 `.bin` 归档）上融合以下规则：
 
 1. **OS/IS Sharpe 差距与 Sweet-Spot**：筛选 `sharpe_ratio > region_mean_sharpe`（`GREEN`）且处于 `100 ≤ info_count ≤ 3000 & sharpe ≥ 1.1 × mean` 的高产蓝海甜区。
 2. **产率差距（`production_rate = osis_count / info_count`）**：识别社区 Sharpe 高但 OS 产率 `< 10%` 的低拥挤蓝海（`WDS_BLUE_OCEAN_GAP`）。

@@ -25,7 +25,7 @@
 | Self-correlation | 与本人历史 alpha 相关 | cutoff 0.7；且"表现未高出 10% 以上"才判失败 | `Ideas to clear the submission test - Self-correlation 0.9588 is above cutoff of 0.7…` |
 | Prod correlation | 与全平台 alpha 相关 | 平台 cutoff **0.7**（二手流程图注，官方 FAQ 无数字原文）；**本项目一律按 0.65 写死**（更严，留 5bp 缓冲） | 平台值：`BRAIN-官方文档核心总结.md`（二手）；项目值：`AGENTS.md` / 本项目规则 |
 | IS Ladder | 阶梯窗口显著性 | 平台专有，阈值解析式计算，**不公开具体数值** | `What is ISladder test and how is it constructed?` |
-| 2Y Sharpe | 近 2 年窗口 Sharpe | 平台有 `LOW_2Y_SHARPE` 检测项（阈值未公开）；本项目自定 2Y ≥ 2.02（**非官方条文**） | 本地 `REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md`；`docs/agents/OPTIMIZATION_LEDGER.json` |
+| 2Y Sharpe | 近 2 年窗口 Sharpe | 平台有 `LOW_2Y_SHARPE` 检测项（阈值未公开）；本项目自定 2Y ≥ 2.02（**非官方条文**） | 本地 `REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md` |
 | 单 Alpha 结构（PPA） | 算子/字段去重计数 | ≤8 唯一算子、≤3 唯一字段（`ts_backfill`/`group_backfill` 与分组字段豁免）——**本地规则，非官方条文** | 本地 `AGENTS.md` / PPA 流程 |
 
 ## 2. 指标定义（官方原文）
@@ -95,4 +95,4 @@ subuniverse_sharpe >= 0.75 * sqrt(subuniverse_size / alpha_universe_size) * alph
 - 三阶段冲 `POOL_S`：`Sharpe ≥ 1.58`、`Fitness ≥ 1.0`、`2Y ≥ 2.02`、`0 FAIL`；
 - 二阶段冲 `POOL_A`：`Sharpe 1.25–1.45+`（即刚过平台线这一段）。
 
-出处：本地 `docs/整理与研究/records/rules/REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md`、`docs/agents/OPTIMIZATION_LEDGER.json`。
+出处：本地 `docs/整理与研究/records/rules/REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md`。

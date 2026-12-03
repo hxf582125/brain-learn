@@ -1,7 +1,7 @@
 # WorldQuant BRAIN D1-Only RA 基础版/通用版全链路说明书（Baseline v1.0 冻结归档 & v1.1 闭环升级对照）
 
 > [!IMPORTANT]
-> - **归档目的**：本手册与同目录机读真源 [d1_ra_baseline_v1_frozen.json](file:///c:/Wq/WorldQuant%20Brain/docs/整理与研究/workflow/d1_ra_baseline_v1_frozen.json) 完整冻结了我们已跑通 **`4,893 FULL/天`（0 次 `429`）** 并成功产出 **3 条官方 `/check` `0-FAIL` 全绿 `Useful` 冠军**（`e71w5Qrl 18.58bp`、`RR5QjWYz 14.10bp`、`E5mWLW0J Sh=1.83/SC=0.344`）的 **基础版/通用版（Baseline v1.0）**。
+> - **归档目的**：本手册与同目录机读真源 [d1_ra_baseline_v1_frozen.json](d1_ra_baseline_v1_frozen.json) 完整冻结了我们已跑通 **`4,893 FULL/天`（0 次 `429`）** 并成功产出 **3 条官方 `/check` `0-FAIL` 全绿 `Useful` 冠军**（`e71w5Qrl 18.58bp`、`RR5QjWYz 14.10bp`、`E5mWLW0J Sh=1.83/SC=0.344`）的 **基础版/通用版（Baseline v1.0）**。
 > - **安全回退保障**：后续任何流程修改（如 Stage 1–2 切换 `FAST/QUICK`、固定 `SUBINDUSTRY + decay=0`、控制变量子 Agent 闭环）若实盘转化率下降，均可直接按本手册与 `d1_ra_baseline_v1_frozen.json` 一键恢复至 Baseline v1.0（基准 Commit：`50939d6`）。
 
 ---
@@ -33,7 +33,7 @@ flowchart TD
     subgraph S3["第 3 步：控制变量法（每次 1-2 参数）定向精修（Stage 3 · 强制 FULL 模式）"]
         C4 -- "晋级 POOL_A" --> D1["强制切换 simulationMode='FULL' (严禁再用 FAST/QUICK)<br/>主 Agent 读取 CORE_STATE.json 派发子 Agent 定向优化"]
         D1 --> D2["控制变量单轴/双参轮询 (每次只动 1-2 个参数)<br/>• Decay 标准三档轮询：{0, 5, 20} (或胜出点邻域 {2, 4, 6})<br/>• 中性化轮询：SUBINDUSTRY -> RAM / CROWDING / STATISTICAL<br/>• 缺 2Y：后置 ts_decay_linear(min(rank,rank), 22)<br/>• 缺 Sub-Uni：adv20 软门控 (0.35-0.45) 或连续流动性倾斜 + country*industry<br/>• 降 PC：王哥 L6 tail(0.25,0.75,0.5) / 跨集双支 / vector_neut(returns)<br/>• 嵌套治理：算子数 <=6、嵌套 <=4 层；若 >=5 层标 OVER_NESTED_TEMP_PC_FIX"]
-        D2 --> D3["归因闭环写入 OPTIMIZATION_LEDGER.json<br/>记录 [有效] xxx 提升 ΔSh/ΔMgn vs [无效] yyy 劣化根因"]
+        D2 --> D3["归因闭环写入旧台账 OPTIMIZATION_LEDGER.json（已剥离，仅历史坐标）<br/>记录 [有效] xxx 提升 ΔSh/ΔMgn vs [无效] yyy 劣化根因"]
         D3 --> D4{"平台基础硬检 0 FAIL?<br/>(Sh>1.58, Fit>1.0, 2Y/Ladder PASS, SubUni PASS)"}
     end
 
@@ -54,7 +54,7 @@ flowchart TD
 
 ### 2.1 第 0 步：种子因子（Seed Factor）是怎么来的？（华子哥四差距 + 顾问课堂 53 课固定规则）
 
-已将 [worldquant-classroom-reference](file:///c:/Wq/WorldQuant%20Brain/docs/顾问课堂视频总结/worldquant-classroom-reference/SKILL.md)（53 课蒸馏）与华子哥 WebDataScope 方法固化为 **`field_screener.py` 的四大硬筛选规则**：
+已将 [worldquant-classroom-reference](../../顾问课堂视频总结/worldquant-classroom-reference/SKILL.md)（53 课蒸馏）与华子哥 WebDataScope 方法固化为 **`field_screener.py` 的四大硬筛选规则**：
 
 1. **选新数据集与低拥挤蓝海集（防 PC 撞车第一源头）**：
    - **免费/零拥挤优先**：优先筛 `Alphas = 0`（`2026-12-06` 前免每日 5,000 额度）或 `alphaCount <= 10`、`userCount <= 8` 的新上架数据集；

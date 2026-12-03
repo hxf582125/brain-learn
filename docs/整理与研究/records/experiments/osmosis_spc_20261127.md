@@ -24,11 +24,11 @@
 
 本次回读验证了点数生效，官方新一期综合税后 Sharpe 待发布。按官方每周锁定规则，若该配置持续到美东 11 月 29 日周日 23:59，预计从 12 月 7 日所在周起进入日组合计算。复核时记录官网新一期综合成绩、有效 PnL 天数、四个范围点数与当前日报排名，和本轮 -3.22 对比。综合指标按月刷新，指南给出的典型间隔为 4–6 周。[官方 Osmosis 分配指南](https://platform.worldquantbrain.com/learn/documentation/consultant-information/osmosis-allocation-guide-consultants)
 
-本地留档位于 [data/osmosis_allocations/20261127](../../../../data/osmosis_allocations/20261127)。包含 `alpha_before.json`、`alpha_after.json`、`summary_before.json`、`summary_after.json`、`apply_plan.json`、`operations.jsonl` 和 `offline_comparison.json`。
+本地留档位于 `data/osmosis_allocations/20261127`（运行期产物，已 gitignore，不随库留存）。包含 `alpha_before.json`、`alpha_after.json`、`summary_before.json`、`summary_after.json`、`apply_plan.json`、`operations.jsonl` 和 `offline_comparison.json`。
 
 ## SPC
 
-11 月 26 日刚补位及切换 30 条配置。两个月的账户级榜单作为之后的观察基线。名次对应各自月份的参赛池，当前得分粒度无法将变化归因到昨天切换的模型或具体提示词。[11 月 26 日切换记录](../../../../legacy_core/pipelines/spc/log/API_实时核验_20261126.md) · [SPC 榜单](https://platform.worldquantbrain.com/competition/spc)
+11 月 26 日刚补位及切换 30 条配置。两个月的账户级榜单作为之后的观察基线。名次对应各自月份的参赛池，当前得分粒度无法将变化归因到昨天切换的模型或具体提示词。旧 `legacy_core/pipelines/spc/log/API_实时核验_20261126.md` 切换记录已随引擎剥离（仅历史坐标）· [SPC 榜单](https://platform.worldquantbrain.com/competition/spc)
 
 | 榜单月份 | 排名 | 榜单计权提示词 | Scaled Daily PNL 显示 | 有效 PnL 天数 |
 | --- | ---: | ---: | ---: | ---: |
@@ -52,4 +52,4 @@
 - 11:29，给 AM112 的 DeepSeek V3.1 创建零权重试跑时，平台返回 HTTP 429，响应未带 `Retry-After`，具体限额类型未取得。停止写入。11:30 仅做一次只读对账，未见新记录，标记 `RESULTS_UNOBSERVED`。同批 R1 未发送。
 - 后续候选优先 **DeepSeek V3.2**。以 AM109 的 Claude Sonnet 5（`DXmEpx4`）为对照，复用同一提示词、样例和更新频率，按 V3.2、V3.1、R1 顺序准备了三个零权重版本。三个版本均待创建，计划中 GPT 为 0。模型 ID 取自本次 `OPTIONS /competitions/spc/submissions` 实时枚举。
 
-本地留档位于 [data/spc_logs/20261127_check](../../../../data/spc_logs/20261127_check)。包含前后完整快照、汇总、实时模型目录、操作日志、原试跑计划和更新后的 `next_trial_plan.json`。
+本地留档位于 `data/spc_logs/20261127_check`（运行期产物，已 gitignore，不随库留存）。包含前后完整快照、汇总、实时模型目录、操作日志、原试跑计划和更新后的 `next_trial_plan.json`。

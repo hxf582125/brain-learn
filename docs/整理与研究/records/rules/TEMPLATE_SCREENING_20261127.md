@@ -1,8 +1,8 @@
 # 模板与算子验证：证据、生命周期与验证设计
 
 2026-11-27（含 15:35 修订）· 范围：D1 RA 主线 · **这是核心验证任务（T17）**。
-数据：`data/exports/task_template_rows.csv`（广州台账只读导出，15,193 条已完成任务，**FULL 6,865 + QUICK 8,328**）、批级导出 `batch_audit_latest.json`、旧库 `legacy_alphas`（2026-07/08）、`OPTIMIZATION_LEDGER.json`、`REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md`。
-复现：[task_template_audit.py](../../../../scripts/analysis/task_template_audit.py)（任务级，配对）、[template_pack_audit.py](../../../../scripts/analysis/template_pack_audit.py)（批级，仅作旁证）。证据标记见 [GLOSSARY.md](../../../../GLOSSARY.md)。
+数据：`data/exports/task_template_rows.csv`（广州台账只读导出，15,193 条已完成任务，**FULL 6,865 + QUICK 8,328**）、批级导出 `batch_audit_latest.json`、旧库 `legacy_alphas`（2026-07/08）、`REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md`。
+复现：任务级配对与批级旁证的离线审计脚本已随旧挖掘引擎剥离（2026-12-03），本档结论与证据口径为准。证据标记见 [GLOSSARY.md](../../../../GLOSSARY.md)。
 
 > **修订说明**：首版把批审里的 `completed_full=14,729` 当成 FULL 条数使用。任务级导出显示它**合并了 FULL 与 QUICK**（FULL 仅 6,865），首版的“FULL”数字应读作“已完成（两种模式混合）”。本版全部改按模式拆分重算，首版结论中依赖该口径的数字已更正。
 
@@ -60,7 +60,7 @@ Stage-1 每个模板带反向，配对比较取两个方向中较好者。四个
 
 总量 490（70 字段）到 980（140 字段）。设置沿用 Stage-1 默认（`decay=0`、`SUBINDUSTRY`、`truncation 0.04`、`maxTrade OFF`），不与中性化同改；中性化另设 §3 附注的小实验。
 
-**预登记的判据（草案，可由你改）**：某变体在某地区“被支持”，当且仅当在该地区有信号字段上，相对 V0 的配对 ΔSharpe 均值 >0、胜率 ≥60%、样本 ≥30 个字段，且符号检验 p<0.05；“被否定”当 ΔSharpe 均值 <0 且同样显著。其余记 `[U]`。结果写入 `OPTIMIZATION_LEDGER.json`（`[有效]`/`[无效]` + 坐标）。
+**预登记的判据（草案，可由你改）**：某变体在某地区“被支持”，当且仅当在该地区有信号字段上，相对 V0 的配对 ΔSharpe 均值 >0、胜率 ≥60%、样本 ≥30 个字段，且符号检验 p<0.05；“被否定”当 ΔSharpe 均值 <0 且同样显著。其余记 `[U]`。结果原写入旧引擎台账 `OPTIMIZATION_LEDGER.json`（已剥离，仅历史坐标；`[有效]`/`[无效]` + 坐标）。
 
 **约束**：D1；不含 `+`、`*`、`trade_when`；变体含 `group_cartesian_product`/`signed_power` 前需通过本地 AST 与算子白名单；嵌套深度和算子数用 `compute_expression_nesting_metrics` 记录；不挤占主线 `4,500/天`；经现有 runner（4 并发、`FULL`），429/5xx/超时按“只读对账一次”规则。**启动前我会把生成的表达式清单与预算给你确认一次（因为会在广州守护进程上排队，与点塔共用并发槽）。**
 
@@ -88,4 +88,4 @@ Stage-1 每个模板带反向，配对比较取两个方向中较好者。四个
 - “有信号”按 Sharpe≥0.8 定义，会带来选择效应；对该条件下的比较，不外推到死字段。
 - 未做多重比较校正；样本小于 30 对的结论只作方向。
 - 零失败仍继承 T04 的 PENDING/WARNING 口径问题。
-- 工单：`.scratch/template-screening/`；导出脚本 `scripts/ops/export_guangzhou_task_templates.py`（只读）。
+- 工单：`.scratch/template-screening/`；旧导出脚本 `scripts/ops/export_guangzhou_task_templates.py` 已随引擎剥离（仅历史坐标）。

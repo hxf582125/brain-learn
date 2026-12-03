@@ -1,7 +1,7 @@
 # WorldQuant BRAIN D1 RA 可复用筛选、提效与降 PC 经验手册
 
 > [!IMPORTANT]
-> 本手册是自动化研究与每 2 小时定时复盘的**标准可执行规则真源**，其机器可读版本同步保存在 [reusable_experience_rules.json](../../../../wq_research_v2/config/reusable_experience_rules.json)。
+> 本手册是自动化研究与每 2 小时定时复盘的**标准可执行规则真源**，其机器可读版本同步保存在 [reusable_experience_rules.json](../../../../config/rules/reusable_experience_rules.json)。
 > **固定硬门槛（永不放松）**：`Delay = 1` · Decision #3（禁 `+`/`*`/`add`/`multiply`/`trade_when`）· RA 与 PPA 严格分离 · 绝不自动 `/submit` · `COMPLETED_FULL` 记录永不覆盖。
 > **可调软参数（允许多轮小幅微调）**：`decay ∈ {0,1,2,3,4,5,6}`、`truncation ∈ {0.04,0.06,0.08}`、平滑窗口 `{5,8,10,15,22,66,126}`、`adv20` 门控分位 `{0.35..0.55}`、相似种子剪枝参数（`--prune-jaccard` / `--prune-max-per-field` / `--prune-max-per-dataset`）、二三阶段晋级阈值。
 

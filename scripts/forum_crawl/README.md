@@ -9,6 +9,9 @@
 - 单测：`tests/test_import_webdatascope.py`（26 例全绿；`forum_kb` 既有 25 例回归全绿）
 - 依赖：纯标准库（`html.parser`），**不引入** beautifulsoup4 / Playwright / 网络请求 /
   LLM / 向量库；元数据解析复用 `../forum_kb/kb_common.py`。
+- ⚠️ `run_admin_crawl.py` 是旧的在线管理员帖爬取入口，依赖本机已缺失的外部 skill
+  `D:\code\Skills\wq_download_user_skills`，当前**不可运行**；本目录其余脚本均为纯离线渲染，
+  不发起平台网络请求。
 
 ## 1. 用法与参数示例
 

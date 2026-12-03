@@ -7,14 +7,10 @@
 .ruff_cache/
 .coverage
 
-# 大体积受保护运行资产（红线只读，也不进镜像层）
-legacy_core/
+# 大体积语料与运行产物（由 compose 绑定挂载 /app 提供，不进镜像层）
 reference/
 docs/
 data/
-runtime_data/
-**/runtime_data/
-WebDataScope-*/
 staging/
 scratch/
 tmp/

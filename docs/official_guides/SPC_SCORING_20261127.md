@@ -24,4 +24,4 @@
 
 11 月有 70 人、10 月有 144 人显示 0 条提示词且仍有正数有效 PnL 天数。这个现象意味着 `Prompts` 列不足以确认整月曾用过多少条提示词。第 11 名可以确认榜单上显示 3 条，平台未披露这些提示词的历史权重、模型和收益贡献。 `Total Instruments` 与 `Valid PNL Days` 分别报告标的数量与有效 PnL 日数，精确去重、累计窗口及日有效条件未核实。榜单 `OPTIONS` 提供月份和聚合类别，`GET` 提供账户级字段。官方帮助分类在此次 HTTP 核验中未能取得正文。[SPC 帮助分类](https://support.worldquantbrain.com/hc/en-us/categories/41681062887191) · [本地榜单与账户明细](../../data/spc_logs/20261127_check/scoring_leaderboard.json)
 
-对自己的组合，适合先检查同市场、同方向或选股重叠造成的集中度，再用提示词或模型的单变量版本逐步比较。 `Active` 是输出状态，用它筛掉失败的生成记录。组合效果仍应结合有可比数据的计分期判断。[SPC 提交及状态 API 参考](SPC_SUBMISSIONS_API_REFERENCE.md) · [11 月 27 日更新记录](../整理与研究/records/experiments/osmosis_spc_20261127.md)
+对自己的组合，适合先检查同市场、同方向或选股重叠造成的集中度，再用提示词或模型的单变量版本逐步比较。 `Active` 是输出状态，用它筛掉失败的生成记录。组合效果仍应结合有可比数据的计分期判断。[11 月 27 日更新记录](../整理与研究/records/experiments/osmosis_spc_20261127.md)

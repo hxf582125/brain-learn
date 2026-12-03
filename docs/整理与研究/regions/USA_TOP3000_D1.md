@@ -55,7 +55,7 @@
     - **`xAl6VmEw`**：`min(rank(raw_volume_indicator_6), rank(raw_trend_indicator_4))` 双支（`RAM, d=0`）→ **`Sh = +1.43, 2Y = +2.33, Fit = 0.64, TO = 22.9%, Mgn = 3.99bp`**。
   - **果断止损弱向**：`USA / TOP3000 / option_horizon_decomp` 完成 `64` FULL 仅 `1` 条刚过 `0.80`（`YPlrpXQw Sh=0.84, 2Y=0.07`，命中率 `1.56% < 2%`），立即移出主队列停止浪费算力！
   - **本轮精准方向修正**：
-    1. **上线 `S3-r2-USA-PSD-*` 第 3 轮专项冲刺包**（[stage23_refiner.py](../../../wq_research_v2/src/wq_research_v2/stage23_refiner.py)）：在 `xAl6rxYw` / `gJrAXo2J` / `xAl6VmEw` 骨架上将 `ts_mean(..., 5)` 轻度拉长至 `10/15/22` + `decay ∈ {4, 6}` + `hump=0.01`（把换手从 `25%` 压至 `7–12%`，同步拉升 **Fitness `0.74→1.1+`** 与 **Margin `4.9bp→10bp+`**）+ **`if_else(rank(adv20) > 0.35, ...)`** 解救 `Sub-Universe` + **`STATISTICAL` / `SLOW_AND_FAST` / `CROWDING` / `signed_power(..., 2)` / 融合 `model238`**，一举把 `Sh 1.51 → 1.65+` 且 `PC 0.749 → < 0.65`！
+    1. **上线 `S3-r2-USA-PSD-*` 第 3 轮专项冲刺包**（`stage23_refiner.py`）：在 `xAl6rxYw` / `gJrAXo2J` / `xAl6VmEw` 骨架上将 `ts_mean(..., 5)` 轻度拉长至 `10/15/22` + `decay ∈ {4, 6}` + `hump=0.01`（把换手从 `25%` 压至 `7–12%`，同步拉升 **Fitness `0.74→1.1+`** 与 **Margin `4.9bp→10bp+`**）+ **`if_else(rank(adv20) > 0.35, ...)`** 解救 `Sub-Universe` + **`STATISTICAL` / `SLOW_AND_FAST` / `CROWDING` / `signed_power(..., 2)` / 融合 `model238`**，一举把 `Sh 1.51 → 1.65+` 且 `PC 0.749 → < 0.65`！
     2. **换入高价值超低拥挤新矿脉 `USA / TOP3000 / model238`（SmartHoldings）**：实盘核验 `cov = 96.74%`, `val = 5.0`, 8 个 MATRIX 字段全部仅 `aCnt = 1–3`（`model 1.3×, 0 OS`），天然低 PC 撞车率！
 
 - **2026-11-26 00:35（2 小时定时审计 #1 · 单轴纠偏验证成功 + 3 个新数据集并行验证 + 4,500/天流水线上线）**：
@@ -114,7 +114,7 @@
   - **可复用核心方法论固化**：`tail(group_rank(...), lower=0.25, upper=0.75, newval=0.5)` 同步降 PC **`-0.010`** + 降 SC **`-0.005`** + 提 `2Y Sharpe (+0.08)` 与 `Fitness (+0.02)`，将在美东新一天（`13:00 CST`）直接推广至 `e71w5Qrl (d=6 冲 20bp+)`、正交 `STATISTICAL` 簇（`1YGbjW96` 冲美股第 2 条正交 `Useful`！）及 `EUR` 近门槛 `SC_PASS` 因子！
 - **2026-11-26 10:55（2 小时定时审计 #6 · 抓获并永久根治 `Gold-81` 34 个不可用算子误放行 Bug + 热部署 `S3-r10b` 多角度降 PC 实验室！）**：
   - **关键排雷与根因定位**：巡检发现 `S3-r10` 有 `16/20` 批（`128/160` FULL）在 `50–73s` 内全批报错 `RESULTS_UNOBSERVED`，根因是旧 `operators_gold_81.json` 含 `114` 个算子，其中 **34 个在本账号 Gold 级 `REGULAR` 范围不可用**（本次触发：`clamp`、`group_median`、`tanh`、`vector_proj`、`keep`、`s_log_1p`、`arc_tan`），单个坏算子即击穿整批 8-Alpha Multi-Sim！
-  - **永久工程修复**：已实时拉取本账号 `GET /operators` 核验确切 `84` 个 `REGULAR` 算子（扣除 Decision #3 禁用 `add`/`multiply`/`trade_when` 后恰为 **81 个真实可用 Gold 算子**），彻底清洗 `wq_research_v2/config/operators_gold_81.json` 并补充 `test_expr_validator.py` 静态拦截回归测试，同时将 `pc_breakout_lab.py` 全量升级为 **`S3-r10b`**（`47/47` 单测 + 40 文件 AST/安全校验全过，已热部署广州开跑，`day_est=4676/4790`，API 余 `865/5000`，`0` 次 `429`）。
+  - **永久工程修复**：已实时拉取本账号 `GET /operators` 核验确切 `84` 个 `REGULAR` 算子（扣除 Decision #3 禁用 `add`/`multiply`/`trade_when` 后恰为 **81 个真实可用 Gold 算子**），彻底清洗 `config/rules/operators_gold_81.json` 并补充 `test_expr_validator.py` 静态拦截回归测试，同时将 `pc_breakout_lab.py` 全量升级为 **`S3-r10b`**（`47/47` 单测 + 40 文件 AST/安全校验全过，已热部署广州开跑，`day_est=4676/4790`，API 余 `865/5000`，`0` 次 `429`）。
   - **全量 `S3-r9` 18 条 `0-FAIL` 二次核账**：确认除冠军 **`e71w5Qrl` (`Useful`, `18.58bp, SC 0.536 PC 0.694`)** 外，其余 `17` 条均已准确落盘 `SC_PASS` + `SC 0.xxx PC 0.xxx` 别名，零漏标、零 `/submit`；`S3-r10-USA-PC-NEST` 已无报错跑完 `32/32`（`N1KmLbEg 2Y=2.82`, `omP5RlmJ 15.51bp`）。
 - **2026-11-26 11:46（🏆 里程碑再破！美股第二条正交 `Useful` 冠军 `E5mWLW0J` 官方 `/check` `0-FAIL` 全绿通关，超低 `SC = 0.3443`！）**：
   - **第一性原理 3-Dataset 正交破壁实证（`S3-r10b → S3-r11 → S3-r12`）**：确认 `e71w5Qrl` 与 `RR5QjWYz` 已实盘进入 **95 OS** 后，单集微调全部在 `0.84–0.87` 撞车自身 OS；通过 **`model31 × model30 (SmartEstimate EPS Surprise) × model28 (免额结构性违约距离)` 三集嵌套 + `STATISTICAL` + `tail(vector_neut(..., rank(ts_mean(returns, 22))), -0.25, 0.25, 0)`**，不仅把对全库 `95 OS` 的官方自相关砸低至 **`0.3443`**，还将 Sharpe 一举推升至 **`1.83`**（触发平台高夏普 `+10%` 胜出免杀规则，官方 **`PROD_CORRELATION = 0.7531` 正式判定 `PASS`**！）：
@@ -128,7 +128,7 @@
     1. **置顶提 Margin 收口包 `S3-r13-USA-E5M-HIGHMGN`（32 FULL）**：直接对 `E5mWLW0J`（`SC=0.344, Sh=1.83, Mgn=7.99bp`）将快 `22d` 收益中性化拉慢至 `66d/126d` + `33d/44d` 后置衰减 + `hump(0.01)` + `ts_target_tvr_decay(target_tvr=0.05)` + `ass_tvr_prior_y`，目标将 Margin 从 `7.99bp` 推升至 **`12–18bp+`**；
     2. **4 个全新实盘核验纯 `MATRIX` 机构蓝海大集（含 24 个 `Alphas=0` 免额字段！）**：`USA / model36`（StarMine SmartRatios, `cov=1.000, aCnt=1..8`）、`USA / model227`（纯基本面财务比率与增速，**8/8 `Alphas=0` 免额**, `cov=0.825–0.979`）、`USA / analyst_revision_horizons`（多周期分析师 EBITDA/营收修正，**8/8 `Alphas=0` 免额**, `cov=1.000, val=5.0`）、`USA / expected_move`（期权隐含波动幅，**8/8 `Alphas=0` 免额**, `cov=0.836–0.942, val=5.0`）。
 - **2026-11-26 14:53（2 小时定时审计 #8 · EST `2026-11-26` 首波 656 FULL 复盘 + 止损 `expected_move` + 切入 `model39` 美股估值动量孪生与免额 EPS 扩散度！）**：
-  - **首波复盘与控制变量归因（已记入 `OPTIMIZATION_LEDGER.json`）**：
+  - **首波复盘与控制变量归因（原记入旧引擎台账 `OPTIMIZATION_LEDGER.json`，已剥离）**：
     - `USA / analyst_revision_horizons`（免额）首波即出 `POOL_A` **`A1LMJpeg`（`Sh=1.28, 2Y=1.39`）** 及 `Jj3Zwmem / vRY3g5Y3 (1.21)`；`model227` 出 `21.98bp` 种子（`max=1.05`），`model36` 出 `25.71bp` 种子（`max=0.99`）；
     - `USA / expected_move` 满 `64 FULL` `0` 命中（`max=0.76`），**果断下线止损**；
     - `S3-r13` 归因确认 `pwWrLpaV`（`9.56bp, 2Y=2.63, Sh=1.65, Fit=0.95`）因同时改 3 轴导致 `Fit` 略差 `0.05`；新增严格单轴 **`S3-r14-USA-E5M-1AX`（16 FULL）** 冻结 `ret22` 单步测 `d33/d44/ret33/ret44/tail/tvr08`（严禁 `tail` 外套 `hump`）。

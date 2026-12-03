@@ -9,7 +9,7 @@
 - 不回测、不仿真、不提交、不打标签；状态默认 `UNTESTED`、证据标签 `U`、`crowded=null`。
 - Decision #3 禁令算子（`add`/`multiply`/`trade_when`）一律拒绝；裸二元 `+`/`*` 与其函数形式等价，同闸拦截（对齐生产 `expr_validator` 粗闸，常数缩放/取反也一并拒）；一元负号保留，减法 `-`、除法 `/` 不在禁令内；跨字段族实例打 `single_dataset=false` 并移入隔离池。
 - 账号无权限算子（当前仅 `rank_by_side`）单独归 `NO_PERMISSION_OPERATOR`：非 Decision #3 策略禁令，拦截口径同白名单外，是否纳入需实时 `get_operators` 复核本 Gold 账号权限后再定。
-- 运行时不依赖 `legacy_core` 包；旧源码仅作只读参照与行为对齐基准。
+- 运行时自包含，不依赖任何已剥离的旧引擎包；表达式校验器为独立移植版本，口径与历史粗闸对齐。
 - 产物在 `data/forum_kb/templates/`（`data/*` 已 gitignore，不入库）。
 
 ## 管线（Stage 0 → 3a）

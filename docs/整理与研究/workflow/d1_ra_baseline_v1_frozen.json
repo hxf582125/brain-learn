@@ -4,13 +4,14 @@
   "git_baseline_commit": "50939d68abe0d6b329954bb2dadb9e8f504179d3",
   "edition_name": "WorldQuant BRAIN D1-Only RA 基础版/通用版流水线 (Baseline v1.0 Frozen + v1.1 Controlled-Variable Upgrade Spec)",
   "purpose": "作为已实盘跑通 4,893 FULL/天（0次429）并产出 3 条官方 /check 0-FAIL 全绿 Useful 冠军（e71w5Qrl 18.58bp、RR5QjWYz 14.10bp、E5mWLW0J Sh=1.83/SC=0.344）的稳定基准版存档。后续任何流程修改若效果变差，可一键回退或对照本 JSON 真源。",
+  "archive_note": "本档为 2026-11-26 旧挖掘引擎的冻结基线快照。code_modules、cli_command、sqlite_db_path 等字段中的模块名/命令/库路径均为已剥离旧引擎的历史坐标（2026-12-03 引擎剥离），不代表当前仓库现存代码；当前知识库仅保留规则、模板与语料，不含运行时引擎。",
   "hard_red_lines": {
     "delay_locked": 1,
     "ra_and_ppa_strictly_separated": true,
     "decision_3_forbidden_operators": ["add", "multiply", "trade_when", "+", "*"],
     "canonical_dual_branch_combinator": "min(rank(expr_A), rank(expr_B)) / reverse(min(rank(expr_A), rank(expr_B)))",
     "exact_live_gold_regular_operators_count": 81,
-    "operators_whitelist_path": "wq_research_v2/config/operators_gold_81.json",
+    "operators_whitelist_path": "config/rules/operators_gold_81.json",
     "auto_submit_forbidden": true,
     "completed_full_ledger_immutable": true,
     "reconcile_once_never_blind_resend": true,
@@ -69,8 +70,8 @@
       "stage_id": "STAGE_0_SEED_SCREENING",
       "name": "第 0 步 · 种子因子（Seed Factor）数据筛选与字段 6 步探查",
       "code_modules": [
-        "wq_research_v2/src/wq_research_v2/field_screener.py",
-        "wq_research_v2/src/wq_research_v2/wds_adapter.py"
+        "field_screener.py",
+        "wds_adapter.py"
       ],
       "huazige_and_classroom_fixed_rules": {
         "rule_1_new_and_blue_ocean_datasets": "优先选新上架数据集、Alphas=0 免额度集（2026-12-06 前）或华子哥 WebDataScope 蓝海四差距集：社区 Sharpe > 区域均值（GREEN）、产率 osis_count/info_count < 10%（WDS_BLUE_OCEAN_GAP）、100 <= info_count <= 3000 甜区（WDS_SWEET_SPOT）。",
@@ -84,8 +85,8 @@
       "stage_id": "STAGE_1_SEED_DISCOVERY",
       "name": "第 1 步 · 一阶段种子初筛（Sharpe >= 0.80）+ 标准化默认设置",
       "code_modules": [
-        "wq_research_v2/src/wq_research_v2/daemon_ra_runner.py",
-        "wq_research_v2/src/wq_research_v2/ra_evaluator.py"
+        "daemon_ra_runner.py",
+        "ra_evaluator.py"
       ],
       "baseline_v1_settings": {
         "delay": 1,
@@ -117,8 +118,8 @@
       "stage_id": "STAGE_1_5_AND_2_PRUNING_AND_CLIMB",
       "name": "第 2 步 · 相似种子剪枝（Pruning）+ 二阶段确定性爬坡（Sharpe >= 1.25–1.45+）",
       "code_modules": [
-        "wq_research_v2/src/wq_research_v2/seed_pruner.py",
-        "wq_research_v2/src/wq_research_v2/stage23_refiner.py"
+        "seed_pruner.py",
+        "stage23_refiner.py"
       ],
       "pruning_mechanism_and_params": {
         "non_destructive_sqlite": "剪枝绝不删除 SQLite 已完成记录，仅在从 POOL_B/POOL_A 挑选种子晋级下一阶段时剔除同质克隆，保留最优代表。",
@@ -143,8 +144,8 @@
       "stage_id": "STAGE_3_CONTROLLED_VARIABLE_REFINEMENT",
       "name": "第 3 步 · 控制变量法（每次 1–2 参数）定向精修冲刺 0-FAIL（强制 FULL 模式）",
       "code_modules": [
-        "wq_research_v2/src/wq_research_v2/stage23_refiner.py",
-        "wq_research_v2/src/wq_research_v2/pc_breakout_lab.py"
+        "stage23_refiner.py",
+        "pc_breakout_lab.py"
       ],
       "simulation_mode_locked": "FULL (严禁在阶段 3 使用 QUICK/FAST)",
       "controlled_variable_protocol": {
@@ -172,9 +173,9 @@
       "stage_id": "STAGE_4_CORRELATION_AND_TAGGING",
       "name": "第 4 步 · 本地 95-OS SC + 池内正交剪枝 + 远程串行 PC + Margin 优先打标（零自动提交）",
       "code_modules": [
-        "wq_research_v2/src/wq_research_v2/sc_local.py",
-        "wq_research_v2/src/wq_research_v2/pc_poller.py",
-        "wq_research_v2/src/wq_research_v2/tagger.py"
+        "sc_local.py",
+        "pc_poller.py",
+        "tagger.py"
       ],
       "step_4_1_local_sc": "先调用 LocalSCEngine.sync_os_alphas(client) 同步最新全量 OS PnL（当前 95 OS），对齐重叠交易日计算最大 Pearson SC。硬门槛：SC < 0.65（安全线 < 0.68）。",
       "step_4_2_intra_pool_orthogonal_pruning": "对同批/同簇通过候选计算 N×N 两两相关性矩阵；严格按『Margin (bp) 由高到低 -> Sharpe 由高到低 -> Fitness 由高到低』排序，贪心保留两两相关性 < 0.68 的最高 Margin 代表因子！",

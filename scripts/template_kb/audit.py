@@ -21,17 +21,14 @@ try:
         GROUPS,
         KNOWN_BASE_FIELDS,
         NO_PERMISSION_OPERATORS,
-        WS,
     )
     from .validator import supported_functions, verify
 except ImportError:  # pragma: no cover
-    from kb import CALLS_RE, FORBIDDEN_BINARY_SYMBOLS, FORBIDDEN_OPERATORS, FIELD_SLOTS, GROUPS, KNOWN_BASE_FIELDS, NO_PERMISSION_OPERATORS, WS
+    from kb import CALLS_RE, FORBIDDEN_BINARY_SYMBOLS, FORBIDDEN_OPERATORS, FIELD_SLOTS, GROUPS, KNOWN_BASE_FIELDS, NO_PERMISSION_OPERATORS
     from validator import supported_functions, verify
 
 # 字段族前缀（单数据集识别用）
 FIELD_FAMILY_RE = re.compile(r"(?:mdl|anl|fnd|oth|rsk|nws|snt|pv|opt|mcr)\d+_", re.I)
-# 全算子模板库（只读参照，提取调用名种子；不复制其代码）
-ALL_OPERATOR_TEMPLATES = WS / "legacy_core" / "Core" / "factor" / "templates" / "all_operator_templates.py"
 
 _allowed_cache: Optional[set[str]] = None
 
@@ -101,15 +98,11 @@ def _forbidden_binop_op(node) -> Optional[str]:
 
 
 def build_allowed_operators() -> set[str]:
-    """算子白名单：本地签名字典 ∩ 全算子模板库调用名，剔除策略违禁/无权限/向量/回归。"""
+    """算子白名单：平台签名字典，剔除策略违禁 / 无权限 / 向量 / 回归算子。"""
     global _allowed_cache
     if _allowed_cache is not None:
         return _allowed_cache
-    library_calls: set[str] = set()
-    if ALL_OPERATOR_TEMPLATES.exists():
-        text = ALL_OPERATOR_TEMPLATES.read_text(encoding="utf-8-sig", errors="replace")
-        library_calls = set(CALLS_RE.findall(text))
-    allowed = set(supported_functions) & library_calls
+    allowed = set(supported_functions)
     allowed -= FORBIDDEN_OPERATORS
     allowed -= NO_PERMISSION_OPERATORS
     allowed -= {n for n in allowed if n.startswith("vec_") or "regression" in n}

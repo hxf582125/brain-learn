@@ -25,9 +25,8 @@ except ImportError:  # pragma: no cover
     from audit import canonical_skeleton, skeleton_hash
     from kb import TEMPLATE_KB_DIR, WS
 
-LEGACY_CATALOG = WS / "legacy_core" / "Core" / "factor" / "templates" / "forum_catalog"
-TEMPLATES_50_50 = WS / "wq_research_v2" / "config" / "templates_50_50.json"
-BLOCKLIST = WS / "wq_research_v2" / "config" / "buggy_templates_blocklist.json"
+TEMPLATES_50_50 = WS / "config" / "rules" / "templates_50_50.json"
+BLOCKLIST = WS / "config" / "rules" / "buggy_templates_blocklist.json"
 
 # 50_50 占位符统一归一
 SLOT_RE = re.compile(r"\{(?:x|field|base|data|input)\}|<[^>]+>", re.I)
@@ -62,19 +61,8 @@ def origin_from_candidate(c: dict) -> dict:
 
 
 def load_legacy_skeleton_hashes() -> set[str]:
-    hashes: set[str] = set()
-    if not LEGACY_CATALOG.exists():
-        return hashes
-    for tj in LEGACY_CATALOG.rglob("templates.json"):
-        try:
-            data = json.loads(tj.read_text(encoding="utf-8-sig"))
-        except (ValueError, OSError):
-            continue
-        entries = data if isinstance(data, list) else data.get("templates", [])
-        for e in entries:
-            if isinstance(e, dict) and e.get("skeleton_sha256"):
-                hashes.add(e["skeleton_sha256"])
-    return hashes
+    """旧目录骨架哈希集；legacy 模板库已随管线剥离，恒定返回空集（保留签名供分类去重调用）。"""
+    return set()
 
 
 def normalize_5050_expr(expr: str) -> str:

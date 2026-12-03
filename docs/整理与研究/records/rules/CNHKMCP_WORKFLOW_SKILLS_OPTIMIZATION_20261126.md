@@ -14,7 +14,7 @@
 | 仓库现有流程 | `wq-d1-closed-loop` 已串起 Stage 0、Stage 1–2、Stage 3、Stage 4 和经验回写。旧工作指引也已有 idea、evaluate、optimize、batch、report 等入口 | 先给现有入口添索引和产出格式，再按使用频率决定是否拆专项 Skill。冻结手册作为历史对照，冲突时按当前 `AGENTS.md` 执行。 |
 | 社区项目和示例 | `worldquant-skill` 提供研究记录、批量回测、知识库检索。另一个公开仓库展示了「字段和算子解释」与「基线诊断 → 字段探针 → 改进」 | 借鉴结构化输入和证据记录。社区固定批量大小、门槛、自动写入策略及算子组合须按本项目规则重审。 |
 
-来源：[PyPI 发布页](https://pypi.org/project/cnhkmcp/)、[社区 worldquant-skill](https://github.com/GRD-Chang/worldquant-skill)、[Alpha 改进示例](https://github.com/lori-kuo/world_quant_brain_worker/blob/main/cnhkmcp/untracked/%E7%A4%BA%E4%BE%8B%E5%B7%A5%E4%BD%9C%E6%B5%81_BRAIN_Alpha_Improvement_Workflow.md)、[项目闭环 Skill](../../../../.agents/skills/wq-d1-closed-loop/SKILL.md)、[旧工作指引索引](../../../../staging/playbooks/ai_work_guides/_INDEX.md)、[五个 Skill 实操课件](../../../official_guides/5_skill_workflow_courseware.md)。
+来源：[PyPI 发布页](https://pypi.org/project/cnhkmcp/)、[社区 worldquant-skill](https://github.com/GRD-Chang/worldquant-skill)、[Alpha 改进示例](https://github.com/lori-kuo/world_quant_brain_worker/blob/main/cnhkmcp/untracked/%E7%A4%BA%E4%BE%8B%E5%B7%A5%E4%BD%9C%E6%B5%81_BRAIN_Alpha_Improvement_Workflow.md)；`wq-d1-closed-loop` 闭环 Skill 与旧 `ai_work_guides` 指引索引已随引擎剥离（仅历史坐标）、[五个 Skill 实操课件](../../../official_guides/5_skill_workflow_courseware.md)。
 
 ### 值得借鉴的随包 Skills
 
@@ -37,7 +37,7 @@
 | PC 直方图离线复现 | 固定数字 PC=0.74，省略 `records`、空 `records` 或给跨阈值桶 `[0.69, 0.75, 30]`，现有函数均判 `PC_RESCUE_NEAR_SPARSE`。给 `[0.70, 0.75, 30]` 判拥挤。 | PC 数值和分布证据分别判断。缺失及跨阈值无法拆分的桶保留未知或上下界。 |
 | 现有离线测试 | 表达式、字段、SC/PC、批次审计和 runner/台账共 20 项通过。 | 上述新增边界已单独复现，后续实现时将其加入相应回归测试。 |
 
-源码定位：[批次审计](../../../../wq_research_v2/src/wq_research_v2/batch_audit_logger.py#L21)、[生产漏斗调用处](../../../../wq_research_v2/src/wq_research_v2/daemon_ra_runner.py#L1255)、[RA 终检判定](../../../../wq_research_v2/src/wq_research_v2/ra_evaluator.py#L209)、[PC 直方图](../../../../wq_research_v2/src/wq_research_v2/pc_poller.py#L43)、[冻结手册](../../workflow/D1_RA_BASELINE_V1_MANUAL.md)。
+源码定位（旧引擎模块，已剥离，仅历史坐标）：`batch_audit_logger.py`、`daemon_ra_runner.py`、`ra_evaluator.py`、`pc_poller.py`；[冻结手册](../../workflow/D1_RA_BASELINE_V1_MANUAL.md)。
 
 ## 三、可分开尝试的 15 个方向
 
@@ -61,7 +61,7 @@
 | 14 · P2 | **Python Alpha 与 SuperAlpha** | 分别建立独立试验卡，先读权限、合格库存与接口能力。当前 cnhkmcp 注册的常规模拟参数缺 Python 所需 `lookback`，仓库记录 Python 暂无 Multi-Sim。SuperAlpha 先做选池预览和互补性证据，单列目标与额度。0 回测启动。 |
 | 15 · P2 | **cnhkmcp 版本对拍与上游建议** | 用真实/不存在字段、空相关性响应、已知 location、年度数据和 record sets 五类样本比对当前契约与候选版本。优先评估精确筛选和可验证分页、明确的业务状态和数字 PC、启动/状态读取分离。项目侧可先在消费处明确结果边界。0 回测。 |
 
-实现与历史对照：[字段筛选与探针](../../../../wq_research_v2/src/wq_research_v2/field_screener.py)、[WDS 字段筛选报告](../fields/stage0_wds_d1_screening_report.md)、[模拟 runner](../../../../wq_research_v2/src/wq_research_v2/sim_runner.py)、[SQLite 台账](../../../../wq_research_v2/src/wq_research_v2/ledger_store.py)、[库存复核实例](../hypotheses/unsubmitted_60d_quickwins.md)、[PC 救援队列](../experiments/sc_pass_pc_rescue_queue.json)、[QUICK 观察](../../05_平台通知与优化线索.md)、[可复用经验](REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md)、[Python 和 SuperAlpha 预研](WQ_RULES_PYTHON_AND_SUPER_ALPHA_RESEARCH_20261126.md)。
+实现与历史对照：旧引擎 `field_screener.py`、`sim_runner.py`、`ledger_store.py`（已剥离，仅历史坐标）、[WDS 字段筛选报告](../fields/stage0_wds_d1_screening_report.md)、[库存复核实例](../hypotheses/unsubmitted_60d_quickwins.md)、[PC 救援队列](../experiments/sc_pass_pc_rescue_queue.json)、[QUICK 观察](../../05_平台通知与优化线索.md)、[可复用经验](REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md)、[Python 和 SuperAlpha 预研](WQ_RULES_PYTHON_AND_SUPER_ALPHA_RESEARCH_20261126.md)。
 
 ## 四、怎么接入现有流程
 

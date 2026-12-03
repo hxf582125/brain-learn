@@ -2,7 +2,7 @@
 
 > [!IMPORTANT]
 > - **100% 只读审计边界**：全程仅调用 `GET /users/self/alphas?stage=OS`、`GET /alphas/{id}`、`GET /alphas/{id}/recordsets/pnl`、`GET /alphas/{id}/correlations/prod` 与 `GET /alphas/{id}/check`。**零回测、零 `PATCH`、零 `/submit`**。
-> - **新版可移植本地 SC 缓存全量就绪**：[os_pnl_cache.db](file:///C:/Wq/WorldQuant%20Brain/data/sc_cache_v2/os_pnl_cache.db) 已 100% 同步全部 **92 / 92** 条已提交 OS Alpha（`USA: 29 [5 PPA]`, `GBR: 28 [1 PPA]`, `EUR: 18 [2 PPA]`, `GLB: 17 [15 PPA]`，`failed_pnl = 0`），彻底修复旧 `sc_engine.py` 缓存停留在 2026-09-09（仅 89 条）的严重盲区。
+> - **新版可移植本地 SC 缓存全量就绪**：`os_pnl_cache.db`（旧引擎本地缓存库，已剥离，不随库留存）已 100% 同步全部 **92 / 92** 条已提交 OS Alpha（`USA: 29 [5 PPA]`, `GBR: 28 [1 PPA]`, `EUR: 18 [2 PPA]`, `GLB: 17 [15 PPA]`，`failed_pnl = 0`），彻底修复旧 `sc_engine.py` 缓存停留在 2026-09-09（仅 89 条）的严重盲区。
 > - **平台实盘 `/correlations/prod` 与 `/check` 状态如实记录**：本次审计期间（`2026-11-25 16:15–16:28 CST`），平台对 `KPVlkqwE` 立即返回 `PC = 0.7742`（`PC_READY_HIGH`），其余 8 条均持续返回 `HTTP 200` + `Retry-After: 1.0` + 空响应体（异步计算排队中）。`wq_research_v2/pc_poller.py` **严格标记为 `PENDING_PC_COMPUTING` 而绝不伪造 `PC=0` 或误报通过**（同步暴露出 `cnhkmcp:check_correlation` 在空体下误返 `all_passed: true` 的隐患）。
 
 ---
