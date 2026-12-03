@@ -18,7 +18,7 @@
       "context_budget_kb": 8,
       "owns": [
         "P0 执行入口硬门禁（额度切换/指纹去重/D1-Only/Decision-#3/并发上限）",
-        "历史经验复用卡注入（OPTIMIZATION_LEDGER + reusable_experience_rules + sc_pass_pc_rescue_queue + worldquant-experience-reuse）",
+        "历史经验复用卡注入（OPTIMIZATION_LEDGER + reusable_experience_rules + sc_pass_pc_rescue_queue；原 experience-reuse 外部包已缺失停用）",
         "研究方向调度、2 批同因换向预算（Pivot Budget）与 PPA-First 归因",
         "DSH 子代理探测、派单与证据独立验真",
         "Stage-4 本地 SC / 池内正交 / 远程 PC / 全过线自动 PATCH（绝不调 /submit）",
@@ -49,14 +49,13 @@
     "read_only_sources": [
       "docs/agents/OPTIMIZATION_LEDGER.json",
       "wq_research_v2/config/reusable_experience_rules.json",
-      "docs/整理与研究/records/experiments/sc_pass_pc_rescue_queue.json",
-      "~/.gemini/antigravity/skills/worldquant-experience-reuse/references/rules.jsonl"
+      "docs/整理与研究/records/experiments/sc_pass_pc_rescue_queue.json"
     ],
     "knowledge_priority_80_20": {
       "primary_80_pct": [
-        "worldquant-brain-cyber-game-king (王哥 ZS59763 #32)",
-        "wq-top-advisors-skill (Top100 黄金顾问)",
-        "Admin Original Posts (WL13229 / KH94146) + 顾问课堂 53 课"
+        "Admin Original Posts (WL13229 / KH94146) + 顾问课堂 53 课",
+        "本地 MCP 知识库 (official/forum 表)",
+        "固化顾问经验摘要 (reusable_experience_rules.json key_rules; 原王哥/Top100 skill 包已缺失)"
       ],
       "fallback_20_pct": "普通论坛帖子（仅 80% 主栈无法解决时使用）"
     },

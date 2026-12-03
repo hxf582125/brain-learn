@@ -211,6 +211,34 @@ def test_plan_jobs_skips_valid_and_sorts_by_size(tmp_path: Path) -> None:
     assert pids == ["11111111", "33333333"], pids  # 22222222 已完成跳过；按体积升序
 
 
+# ------------------------------------------------------------------ 双写日志
+def test_setup_file_tee_writes_both_terminal_and_file(tmp_path, capsys) -> None:
+    orig_out, orig_err = sys.stdout, sys.stderr
+    try:
+        log_path = kb.setup_file_tee("ingest_test", log_dir=tmp_path)
+        print("tee-check-123", flush=True)
+        captured = capsys.readouterr()
+        assert "tee-check-123" in captured.out
+        assert "tee-check-123" in log_path.read_text(encoding="utf-8")
+        assert log_path.name.startswith("ingest_test_")
+    finally:
+        writer = sys.stdout
+        sys.stdout, sys.stderr = orig_out, orig_err
+        writer._file.close()
+
+
+def test_setup_file_tee_reuses_writer_on_second_call(tmp_path) -> None:
+    orig_out, orig_err = sys.stdout, sys.stderr
+    try:
+        kb.setup_file_tee("a", log_dir=tmp_path)
+        writer = sys.stdout
+        kb.setup_file_tee("b", log_dir=tmp_path)
+        assert sys.stdout is writer
+    finally:
+        sys.stdout, sys.stderr = orig_out, orig_err
+        writer._file.close()
+
+
 # ------------------------------------------------------------------ MCP 懒加载
 class _FakeQuery:
     def __init__(self, rows, where=None):

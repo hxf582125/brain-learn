@@ -161,7 +161,7 @@
     }
   },
   "adaptive_pipeline_policy": {
-    "philosophy": "严进（Stage 0 数据与种子严筛） -> 宽中（Stage 1-2 模板放松管理、QUICK 快筛剪枝 + 管理员模板持续验证） -> 专终（Stage 3-4 王哥/Top100 专一优化 + PC 分布表决策 + 2-3 轮无果止损打标休眠）",
+    "philosophy": "严进（Stage 0 数据与种子严筛） -> 宽中（Stage 1-2 模板放松管理、QUICK 快筛剪枝 + 管理员模板持续验证） -> 专终（Stage 3-4 管理员帖/课堂经验 专一优化 + PC 分布表决策 + 2-3 轮无果止损打标休眠）",
     "stage0_strict_entry": {
       "rules_source": "CLASSROOM_HUAZIGE_SEED_RULES (field_screener.py)",
       "min_coverage": 0.75,
@@ -185,9 +185,9 @@
     "stage34_dedicated_final": {
       "simulation_mode_locked": "FULL",
       "primary_80pct_optimization_brains": [
-        "worldquant-brain-cyber-game-king (王哥 ZS59763 #32)",
-        "wq-top-advisors-skill (Top100 黄金顾问 2026Q4)",
-        "Admin Original Posts (WL13229 / KH94146) + 顾问课堂 53 课"
+        "Admin Original Posts (WL13229 / KH94146) + 顾问课堂 53 课",
+        "本地 MCP 知识库 (official/forum 表)",
+        "固化顾问经验摘要 (reusable_experience_rules.json key_rules; 原王哥/Top100 skill 包已缺失)"
       ],
       "controlled_variable_decay_poll": [0, 5, 20],
       "max_opt_rounds_without_improvement": 3,

@@ -15,7 +15,7 @@ flowchart TD
         E1["docs/agents/OPTIMIZATION_LEDGER.json<br/>EFF-01..28 / INEFF-01..32+"]
         E2["wq_research_v2/config/reusable_experience_rules.json<br/>IMP-01..06 / 8:2 知识栈 / 模板注册表"]
         E3["sc_pass_pc_rescue_queue.json<br/>历史 Useful/SC_PASS 与 PC 拥挤先验"]
-        E4["worldquant-experience-reuse/references/rules.jsonl<br/>跨会话审计规则与反例边界"]
+        E4["(已停用) worldquant-experience-reuse/rules.jsonl<br/>原外部包 2026-12-03 核实缺失；跨会话审计规则由 reusable_experience_rules 承载"]
     end
 
     subgraph CODEX["主控逻辑：Codex CLI"]

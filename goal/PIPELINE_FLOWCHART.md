@@ -1,6 +1,6 @@
 # WorldQuant BRAIN D1-Only 动态演进研究流程图 (`goal/PIPELINE_FLOWCHART.md`)
 
-> **核心理念**：流程不是僵化一成不变的，而是遵循 **「严进（Stage 0 数据源头严筛） → 宽中（Stage 1-2 `QUICK` 快筛 + 模板放松管理做好指标筛选 + 管理员模板持续验证 `5:5 → 8:2`） → 专终（Stage 3-4 王哥/Top100 专一控制变量优化 + PC 范围分布表判据 + 2-3 轮无果止损打标休眠）」** 的动态闭环。
+> **核心理念**：流程不是僵化一成不变的，而是遵循 **「严进（Stage 0 数据源头严筛） → 宽中（Stage 1-2 `QUICK` 快筛 + 模板放松管理做好指标筛选 + 管理员模板持续验证 `5:5 → 8:2`） → 专终（Stage 3-4 管理员帖/课堂经验 + 本地知识库 专一控制变量优化 + PC 范围分布表判据 + 2-3 轮无果止损打标休眠）」** 的动态闭环。（原王哥/Top100 外部 skill 包已缺失，其降 PC 等经验固化在本地规则与台账，作溯源署名保留。）
 
 ---
 
@@ -24,7 +24,7 @@ flowchart TD
     end
 
     subgraph S3["第三环【专终】：Stage 3 主从 Agent 专一控制变量优化（强制 FULL + 2-3轮止损）"]
-        B4 --> C1["强制切换 simulationMode='FULL'<br/>主 Agent 定方向 -> 子 Agent（思考强度：中）参考 王哥Skill + Top100顾问 专一优化"]
+        B4 --> C1["强制切换 simulationMode='FULL'<br/>主 Agent 定方向 -> 子 Agent（思考强度：中）参考 管理员帖/课堂53课 + 本地知识库 专一优化（王哥/Top100 经验已固化为规则署名）"]
         C1 --> C2["严格控制变量（每次只改 1-2 个参数）<br/>• 轮询 Decay ∈ {0, 5, 20} | 轮询中性化 (SUBINDUSTRY -> RAM / CROWDING / STATISTICAL)<br/>• 修 2Y：后置 decay_linear(22) | 修 Sub-Uni：adv20 软门控/连续倾斜 + country*industry"]
         C2 --> C3{"对比基线是否产生有效提升?<br/>(写入 OPTIMIZATION_LEDGER.json:<br/>[有效] xxx vs [无效] yyy)"}
         C3 -- "有效且已达 0-FAIL (POOL_S)" --> D1
@@ -48,7 +48,7 @@ flowchart TD
 
 | 机制 | 具体规则与代码落点 |
 | --- | --- |
-| **1. `GET /alphas/{id}/correlations/prod` 范围分布表判据** | 已在 [pc_poller.py](file:///c:/Wq/WorldQuant%20Brain/wq_research_v2/src/wq_research_v2/pc_poller.py) 实现 `parse_pc_histogram_records()`：解析 API 返回的 `records: [[min, max, alphas], ...]` 直方图桶：<br>• **真通过（`PC_PASS_STRICT`）**：`pc_max < 0.70` → 标 `Useful`（`PC >= 0.70` 即使官方豁免也建议少交）；<br>• **范围近且碰撞少（`PC_RESCUE_NEAR_SPARSE`）**：`0.70 <= pc_max <= 0.75` 且 `[0.7, 0.8]` 桶内 `alphas <= 5`、`>=0.8` 桶为 `0` → 尝试王哥/Top100 降 PC 手段优化 `1–2` 次；<br>• **数据很多或 1–2 次无改变（`PC_ABANDON_CROWDED_OR_STALLED`）**：`[0.7, 1.0]` 桶内 `alphas > 5` 或 `pc_max > 0.75` 或优化 `1–2` 次仍未破 `<0.70` → 立即丢弃不再优化，打标 `PC_STUCK_DORMANT` 归档。 |
+| **1. `GET /alphas/{id}/correlations/prod` 范围分布表判据** | 已在 [pc_poller.py](file:///c:/Wq/WorldQuant%20Brain/wq_research_v2/src/wq_research_v2/pc_poller.py) 实现 `parse_pc_histogram_records()`：解析 API 返回的 `records: [[min, max, alphas], ...]` 直方图桶：<br>• **真通过（`PC_PASS_STRICT`）**：`pc_max < 0.70` → 标 `Useful`（`PC >= 0.70` 即使官方豁免也建议少交）；<br>• **范围近且碰撞少（`PC_RESCUE_NEAR_SPARSE`）**：`0.70 <= pc_max <= 0.75` 且 `[0.7, 0.8]` 桶内 `alphas <= 5`、`>=0.8` 桶为 `0` → 按本地固化顾问经验中的降 PC 手段优化 `1–2` 次；<br>• **数据很多或 1–2 次无改变（`PC_ABANDON_CROWDED_OR_STALLED`）**：`[0.7, 1.0]` 桶内 `alphas > 5` 或 `pc_max > 0.75` 或优化 `1–2` 次仍未破 `<0.70` → 立即丢弃不再优化，打标 `PC_STUCK_DORMANT` 归档。 |
 | **2. 常规专一优化 2–3 轮止损休眠** | 在 Stage 3 专一优化中，若某种子连续优化 **2–3 轮** 仍无有效改善，不再消耗额度死磕，自动打标 **`STALLED_DORMANT_AFTER_3_ROUNDS`** 并保留在台账中，等后续发现新算子/新方法时再按标签检索唤醒。 |
 | **3. 管理员原创模板持续评测（`5:5 → 8:2`）** | 在 [daemon_ra_runner.py](file:///c:/Wq/WorldQuant%20Brain/wq_research_v2/src/wq_research_v2/daemon_ra_runner.py) 中内置 `select_stage12_templates(template_ratio="5:5")` 与管理员候选评测池 `ADMIN_WL13229_KH94146_CANDIDATE_TEMPLATES`：当前默认 `5:5`（4 Admin : 4 Top100 成熟模板），同时在 `ADMIN_TEMPLATE_VALIDATION` 模式下持续甄别 `WL13229/KH94146` 254 篇帖子中的未过拟合好模板，达标后一键切至 `8:2`（6 Admin : 2 Top100）。 |
 | **4. 广州当前批次 vs 下一轮 `QUICK` 切换** | 广州当前正在跑的 Day-2 批次保持运行不动；`daemon_ra_runner.py` 已新增 `--stage12-mode QUICK` 与 `--goal-config goal/run_config.json`，**下一轮起 Stage 1–2 自动跑 `QUICK` 快筛，Stage 3 (`S3-*`) 自动锁定 `FULL`**。 |

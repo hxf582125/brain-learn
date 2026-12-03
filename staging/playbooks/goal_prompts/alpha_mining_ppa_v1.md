@@ -19,12 +19,12 @@ TARGET_CATEGORIES  = <一个或多个 Category>
 
 ## PPA 口径与唯一来源
 
-PPA 规则唯一来自 `$wq-top-advisors-skill` 的黄金顾问知识与 cnhkmcp 的实时结果。禁止使用其他外部文件、旧脚本、旧缓存或本地推断替代这两个来源。
+PPA 规则来自本地固化经验（`reusable_experience_rules.json` / 本地知识库 official/forum 表）与 cnhkmcp 的实时结果。禁止使用其他外部文件、旧脚本、旧缓存或本地推断替代这两个来源。（原 `$wq-top-advisors-skill` 外部包已于 2026-12-03 核实缺失，不再作为可调用入口；其经验摘要固化在本地规则与台账。）
 
-1. 每轮开始先调用 `$wq-top-advisors-skill`，提取本轮适用的 PPA 研究、筛选、稳健性和相关性规则，并在运行记录中注明使用的 skill 规则主题。
+1. 每轮开始先查阅本地固化 PPA 规则与知识库，提取本轮适用的 PPA 研究、筛选、稳健性和相关性规则，并在运行记录中注明使用的规则主题。
 2. 使用 cnhkmcp 获取 PPA team、候选详情、指标、相关性、检查状态和提交前检查；team、Category、Region 或门槛没有实时证据时，不得猜测。
-3. 候选只有在 `$wq-top-advisors-skill` 要求的全部 PPA 条件与 cnhkmcp 返回的全部对应检查均通过后，才计为 `PPA_PASS`。
-4. skill 未明确给出的数值门槛不得自行补充；cnhkmcp 缺少对应结果时标记 `PPA_PENDING`，不能用其他文件中的旧阈值代替。
+3. 候选只有在本地固化 PPA 规则要求的全部条件与 cnhkmcp 返回的全部对应检查均通过后，才计为 `PPA_PASS`。
+4. 规则未明确给出的数值门槛不得自行补充；cnhkmcp 缺少对应结果时标记 `PPA_PENDING`，不能用其他文件中的旧阈值代替。
 5. 相关性缺失、team 未核验、PPA 结果不可见或检查结果不完整，均不能计入 10 个目标。
 
 ## 固定规则
@@ -67,7 +67,7 @@ flowchart TD
 
 ### 2. 候选与回测
 
-按目标 Category 使用 `$wq-top-advisors-skill` 提供的研究方向生成少量结构不同的表达式；每条记录经济假设、字段、dataset、Universe、settings 和父候选。只使用 cnhkmcp `create_multi_simulation`，外层返回成功但没有 Alpha ID 或详情时标记 `RESULTS_UNOBSERVED`，用 cnhkmcp 对账，禁止重复盲重试。
+按目标 Category 使用本地固化规则提供的研究方向生成少量结构不同的表达式；每条记录经济假设、字段、dataset、Universe、settings 和父候选。只使用 cnhkmcp `create_multi_simulation`，外层返回成功但没有 Alpha ID 或详情时标记 `RESULTS_UNOBSERVED`，用 cnhkmcp 对账，禁止重复盲重试。
 
 ### 3. PPA 检查
 

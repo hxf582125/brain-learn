@@ -195,6 +195,7 @@ python scripts/forum_kb/ingest_forum.py --workers 3 --retries 1 --timeout 180
 - 输出格式对齐检索端：`posts/{id} 标题/作者/点赞` 头 + 成对 `Q:`/`A:`（BM25 词法 + 向量双通道）。
 - **长帖切段**：超过 `MAX_INPUT_CHARS=18_000` 的帖子按段落切段分别原子化，再按 Q 文本去重合并（上限 30 对 / 篇），控制单次生成长度与延迟。
 - **断点续跑**：已存在且 `validate_qa_text` 校验通过的 QA 自动跳过；失败记进 `ingest_state.json`。
+- **日志双写**：终端照常实时输出，同时自动落盘到 `logs/ingest_forum_<时间戳>.log`，无需手动重定向；逐篇 `[ok]/[fail]/[retry]` 都在日志里。`ingest_official.py` 同理写 `logs/ingest_official_<时间戳>.log`。
 
 > 本机曾被长任务压崩过：放量前务必先跑 `--limit 3` 试点，观察内存与单篇耗时，不要一上来全量高并发。
 

@@ -21,6 +21,7 @@ import os
 import random
 import re
 import sys
+from pathlib import Path
 
 # Windows 实证坑（2026-11-28）：MCP stdio 服务进入 anyio 事件循环后，工具线程/预热线程
 # 再 import numpy / scipy / torch 会永久卡死在扩展 DLL 加载（faulthandler 栈停在
@@ -185,6 +186,51 @@ def _read_original(post_id: str) -> str:
 # ==========================================
 # 工具定义
 # ==========================================
+def _template_retriever():
+    """惰性导入 template_kb.retriever（模板库与 QA 库代码解耦，复用同一 BGE/懒加载）。"""
+    scripts_root = str(Path(BASE_DIR).resolve().parent)
+    if scripts_root not in sys.path:
+        sys.path.insert(0, scripts_root)
+    from template_kb import retriever
+
+    return retriever
+
+
+@mcp.tool()
+def search_wqb_templates(
+    query: str,
+    operator: str = "",
+    category: str = "",
+    heat: str = "",
+    source_side: str = "",
+    legacy: str = "",
+    top_k: int = 10,
+) -> str:
+    """【模板骨架库】检索现成 FastExpression 模板骨架：语义召回 + 算子/结构族/热度/来源结构化过滤。
+
+    仅返回骨架公式、算子、结构族与溯源计数；所有条目状态 UNTESTED（未回测、未验证有效），
+    不做提交规划。参数可选：operator 精确算子；category 结构族；heat 热度；
+    source_side 来源侧；legacy=yes 旧目录重合 / no 新骨架。
+    """
+    query = (query or "").strip()
+    try:
+        retriever = _template_retriever()
+        rows = retriever.search(
+            query=query,
+            operator=operator or None,
+            category=category or None,
+            heat=heat or None,
+            source_side=source_side or None,
+            legacy=legacy or None,
+            top_k=max(1, int(top_k)),
+        )
+        return retriever.format_rows(rows, query)
+    except Exception as exc:  # noqa: BLE001
+        import traceback
+
+        return f"❌ 模板检索失败: {type(exc).__name__}: {exc}\n{traceback.format_exc()}"
+
+
 @mcp.tool()
 def search_wqb_official_guidelines(query: str, top_k: int = 15) -> str:
     """【绝对最高优先级调用】检索 WorldQuant Brain (WQB) 官方标准的规则约束与动作指令。

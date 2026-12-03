@@ -4,7 +4,7 @@ Read-only aggregator over all workspace & user-level WorldQuant BRAIN experience
 1. `docs/agents/OPTIMIZATION_LEDGER.json` (`EFF-*` and `INEFF-*` controlled-variable lessons)
 2. `wq_research_v2/config/reusable_experience_rules.json` (`IMP-*`, templates, 80:20 stack, invariants)
 3. `docs/整理与研究/records/experiments/sc_pass_pc_rescue_queue.json` (historical PC crowding & champions)
-4. `~/.gemini/antigravity/skills/worldquant-experience-reuse/references/rules.jsonl` (optional audited rules)
+4. (optional) external audited-rules jsonl — original `worldquant-experience-reuse` skill package is missing (verified 2026-12-03); disabled by default, supply a local path via constructor if reattached.
 
 Design principles:
 - Strictly read-only: NEVER mutates `reference/`, `OPTIMIZATION_LEDGER.json`, or skill files.
@@ -30,15 +30,9 @@ DEFAULT_RULES_JSON = REPO_ROOT / "wq_research_v2" / "config" / "reusable_experie
 DEFAULT_PC_QUEUE_JSON = (
     REPO_ROOT / "docs" / "整理与研究" / "records" / "experiments" / "sc_pass_pc_rescue_queue.json"
 )
-DEFAULT_SKILL_RULES_JSONL = (
-    Path.home()
-    / ".gemini"
-    / "antigravity"
-    / "skills"
-    / "worldquant-experience-reuse"
-    / "references"
-    / "rules.jsonl"
-)
+DEFAULT_SKILL_RULES_JSONL: Optional[Path] = None
+# 原 worldquant-experience-reuse 外部 skill 包已于 2026-12-03 核实缺失（.gemini 路径不存在）；
+# 默认不再读取该死链。构造参数 skill_rules_jsonl_path 保留，便于以后挂回本地规则文件。
 
 _FAILURE_SYNONYMS: dict[str, tuple[str, ...]] = {
     "HIGH_PC": ("pc", "prod_correlation", "crowding", "拥挤", "碰撞", "tail", "ram", "reversion_and_momentum"),
@@ -133,7 +127,7 @@ class ExperiencePacket:
             f"### 历史经验复用卡（{q.get('region') or 'ALL'}/{q.get('universe') or 'ALL'}/{q.get('dataset_id') or 'ALL'}"
             + (f" · 瓶颈={q['failure_code']}" if q.get("failure_code") else "")
             + "）",
-            "- 资料优先级（8:2）：80% 王哥Skill + Top100黄金顾问 + 管理员/课堂53课；20% 仅兜底普通论坛。",
+            "- 资料优先级（8:2）：80% 管理员原创帖 + 课堂53课 + 本地知识库；20% 仅兜底普通论坛。王哥/Top100 原 skill 包已缺失，经验以固化规则与台账署名留存。",
         ]
         if self.effective_lessons:
             lines.append("- **[有效经验（优先复用）]**：")

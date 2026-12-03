@@ -10,7 +10,7 @@
 
 - `[TRACK:alphaforge_agy_dsh_v4]` **初始化完成**：基于路线 ① 冻结基线（`baseline_v1`）与 [doc/ALPHAFORGE_WORKFLOW_REVIEW_20261128.md](../../doc/ALPHAFORGE_WORKFLOW_REVIEW_20261128.md) 完成路线 ④ 建档与工程落地。
 - **已落盘模块**：
-  - 历史经验复用引擎：`wq_research_v2/src/wq_research_v2/experience_reuser.py`（接入 `OPTIMIZATION_LEDGER.json`、`reusable_experience_rules.json`、`sc_pass_pc_rescue_queue.json`、`worldquant-experience-reuse/references/rules.jsonl`）
+  - 历史经验复用引擎：`wq_research_v2/src/wq_research_v2/experience_reuser.py`（接入 `OPTIMIZATION_LEDGER.json`、`reusable_experience_rules.json`、`sc_pass_pc_rescue_queue.json`；原 `worldquant-experience-reuse/rules.jsonl` 外部包已缺失、默认停用）
   - 路线 ④ 核心门禁/漏斗/反馈/3+1 清单与编排：`wq_research_v2/src/wq_research_v2/alphaforge_v4.py`
   - 统一 CLI 子命令：`python -m wq_research_v2 forge {experience|preflight|funnel|ppa-check|dsh-brief|agy-cmd|roster}`
   - Antigravity CLI 启动器：`scripts/ops/launch_alphaforge_v4.py`（默认 dry-run，检测到 `agy.exe` 后可 `--execute`）

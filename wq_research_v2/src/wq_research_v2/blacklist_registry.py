@@ -1,6 +1,6 @@
 """Stage-0 Fast Demotion + Stage-1 200-Sample Scoped Blacklist Registry with One-Click Restore.
 
-Enforces ALL user & worldquant-experience-reuse laws:
+Enforces ALL user & locally inlined experience-reuse laws (original `worldquant-experience-reuse` package missing 2026-12-03; rules inlined here):
 - NEVER blacklists OPERATOR (hard raises ValueError; DB CHECK also blocks it)
 - Distinguishes STOP_EARLY / FAST_DEMOTED (Stage-0 24-40 probe) from formal 200-sample SCOPE_BLACKLISTED
 - Denominator excludes SYNTAX_ERROR, FAILED_TECH, RATE_LIMITED_429, PENDING, RESULTS_UNOBSERVED,

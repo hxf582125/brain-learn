@@ -39,7 +39,7 @@
       {
         "rank": 1,
         "source": "worldquant-brain-cyber-game-king (王哥 / ZS59763 #32)",
-        "path": "C:/Users/31186/.gemini/config/skills/worldquant-brain-cyber-game-king/SKILL.md",
+        "availability": "original skill package missing (verified 2026-12-03); the .gemini path no longer exists, only the key_rules summary is retained in-repo",
         "key_rules": [
           "ATLAS L1->L6 (no premature rank)",
           "Decay sweep [0,1,3,5,10,20] anti-cliff check & 9-neutralization sweep",
@@ -50,7 +50,7 @@
       {
         "rank": 2,
         "source": "wq-top-advisors-skill (Top 100 黄金顾问: 2026Q4 verified 6 + 14 empirical)",
-        "path": "C:/Users/31186/.gemini/antigravity/skills/wq-top-advisors-skill/SKILL.md",
+        "availability": "original skill package missing (verified 2026-12-03); the .gemini path no longer exists, only the key_rules summary is retained in-repo",
         "key_rules": [
           "SZ83096 #47: 2Y>=1.58 first -> nested country*industry -> mild smooth -> signed_power PC reduction",
           "JR23144 #12: same-direction vec_min/min alignment + N*N candidate pairwise SC pruning (<0.68)",

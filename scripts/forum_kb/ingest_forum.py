@@ -28,6 +28,7 @@ try:  # 兼容两种导入方式
         iter_post_files,
         load_state,
         save_state,
+        setup_file_tee,
         validate_qa_text,
     )
 except ImportError:  # pragma: no cover
@@ -40,6 +41,7 @@ except ImportError:  # pragma: no cover
         iter_post_files,
         load_state,
         save_state,
+        setup_file_tee,
         validate_qa_text,
     )
 
@@ -77,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    log_path = setup_file_tee("ingest_forum")
+    print(f"[log] 终端输出同时落盘: {log_path}", flush=True)
     posts_dir = Path(a.posts_dir)
     if not posts_dir.is_absolute():
         posts_dir = WS / posts_dir

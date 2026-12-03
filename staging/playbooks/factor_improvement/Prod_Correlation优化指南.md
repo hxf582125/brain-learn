@@ -1,6 +1,6 @@
 # Prod Correlation 过高优化指南
 
-基于 WorldQuant Brain 黄金顾问团（wq-top-advisors-skill）的实战经验总结，针对提交因子时遇到的 Prod Correlation 过高问题，可以采取以下核心优化手段：
+基于本地固化的黄金顾问团实战经验总结（原 `wq-top-advisors-skill` 外部包已于 2026-12-03 核实缺失，经验摘要见 `reusable_experience_rules.json`），针对提交因子时遇到的 Prod Correlation 过高问题，可以采取以下核心优化手段：
 
 ## 1. 调整中性化设置 (Neutralization)
 这是顾问们最推荐且行之有效的首选方法。

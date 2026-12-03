@@ -17,7 +17,7 @@
 1. **7 层概念严禁混为一谈**（官方术语表：[BRAIN_OFFICIAL_GLOSSARY.md](docs/official_guides/BRAIN_OFFICIAL_GLOSSARY.md)）：
    `Dataset（数据集）` ≠ `Data Field（数据字段）` ≠ `Operator（算子，永不拉黑）` ≠ `Template（模板）` ≠ `Expression（表达式）` ≠ `Simulation Settings（设置）` ≠ `Alpha`。
 2. **8:2 查资料优先级 + 可复用自动化规则 + 批次台账复盘**：
-   - **严格 8:2 资料优先级**：遇到提效/降 PC/排雷问题，**80% 优先查阅「王哥 skill（`worldquant-brain-cyber-game-king`）+ Top100 黄金顾问（`wq-top-advisors-skill`）+ 管理员原创发帖」**；**仅当前三者无法解决时，才用 20% 查阅普通论坛资料**；
+   - **严格 8:2 资料优先级**：遇到提效/降 PC/排雷问题，**80% 优先查阅「管理员原创发帖（WL13229/KH94146）+ 顾问课堂 53 课 + 本地 MCP 知识库（official/forum 表）」**；**仅当前三者无法解决时，才用 20% 查阅普通论坛资料**。原「王哥 skill（`worldquant-brain-cyber-game-king`）」「Top100 黄金顾问（`wq-top-advisors-skill`）」两个外部包已于 2026-12-03 核实缺失，其经验摘要已固化在 [reusable_experience_rules.json](wq_research_v2/config/reusable_experience_rules.json) 的 `key_rules` 与本地台账，作为溯源署名保留，不再作为可查阅入口；
    - **可复用经验与动态微调真源**：筛选/提效/模板规则固化在 [REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md](docs/整理与研究/records/rules/REUSABLE_D1_RA_EXPERIENCE_PLAYBOOK.md) 与 [reusable_experience_rules.json](wq_research_v2/config/reusable_experience_rules.json)；除 RA 硬门槛外，小范围参数（`decay`/`truncation`/窗口/中性化/剪枝）可多轮微调，且**数据集优先、持续试新集**；
    - **每批必记漏斗与好坏复盘**：通过 `wq_research_v2/batch_audit_logger.py` 自动记录每批（地区/字段/模板/一二三阶段过关数）与过好/过差/超时批次根因至 [batch_audit_ledger.md](docs/整理与研究/records/experiments/batch_audit_ledger.md) 及 [sc_pass_pc_rescue_queue.json](docs/整理与研究/records/experiments/sc_pass_pc_rescue_queue.json)；
    - 每个地区独立建档优化（[docs/整理与研究/regions/](docs/整理与研究/regions/README.md)），优先专注 1–2 个高 Base 方向，每 2 小时复查止损换向；全量落盘 SQLite 不丢弃好结果。

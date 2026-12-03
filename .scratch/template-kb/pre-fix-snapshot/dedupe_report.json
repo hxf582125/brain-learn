@@ -1,0 +1,17 @@
+{
+  "generated_at": "2026-12-03T11:14:42",
+  "candidate_fragments": 2512,
+  "unique_skeletons": 458,
+  "clean_skeletons": 452,
+  "quarantined_skeletons": 6,
+  "multi_origin_skeletons": 207,
+  "overlap_legacy_catalog": 223,
+  "overlap_templates_50_50": 6,
+  "blocklist_matches": 6,
+  "clean_market_constant_flag": 10,
+  "clean_domain_sensitive_flag": 22,
+  "clean_window_overflow_flag": 3,
+  "legacy_skeleton_hashes_loaded": 224,
+  "templates_50_50_skeleton_hashes_loaded": 21,
+  "blocked_skeletons_loaded": 6
+}

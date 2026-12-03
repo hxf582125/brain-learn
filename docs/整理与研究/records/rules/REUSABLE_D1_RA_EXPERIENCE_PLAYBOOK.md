@@ -10,8 +10,8 @@
 ## 1. 8:2 查资料与决策优先级法则（已写入 `AGENTS.md`）
 
 1. **80% 首选核心知识栈（遇到任何瓶颈必须先查这三处）**：
-   - **王哥 Skill**（[worldquant-brain-cyber-game-king](file:///C:/Users/31186/.gemini/config/skills/worldquant-brain-cyber-game-king/SKILL.md)）：ATLAS L1→L6、Decay `[0,1,3,5,10,20]` 防断崖扫频、9 维度中性化扫频、本地 SC `0.68` 安全缓冲线、控算子数防过拟合。
-   - **Top 100 黄金顾问团**（[wq-top-advisors-skill](file:///C:/Users/31186/.gemini/antigravity/skills/wq-top-advisors-skill/SKILL.md) & [04_分方向优化与模板.md](../../04_分方向优化与模板.md)）：`SZ83096 #47` 五步晋级链（2Y 先行 → 嵌套分组 `country*industry` → `signed_power` 降 PC）、`JR23144 #12` 同向极值对齐 + 候选池 `N×N` 正交剪枝、`JX79797 #15` 禁 `lambda_max>1`、`ZH87224 #51` 冗余算子剥离。
+   - **王哥 Skill**（`worldquant-brain-cyber-game-king`，旧外部包 2026-12-03 核实已缺失；经验摘要固化在 `reusable_experience_rules.json`）：ATLAS L1→L6、Decay `[0,1,3,5,10,20]` 防断崖扫频、9 维度中性化扫频、本地 SC `0.68` 安全缓冲线、控算子数防过拟合。
+   - **Top 100 黄金顾问团**（`wq-top-advisors-skill` 旧外部包已缺失；归属纠偏与名单见 [04_分方向优化与模板.md](../../04_分方向优化与模板.md)）：`SZ83096 #47` 五步晋级链（2Y 先行 → 嵌套分组 `country*industry` → `signed_power` 降 PC）、`JR23144 #12` 同向极值对齐 + 候选池 `N×N` 正交剪枝、`JX79797 #15` 禁 `lambda_max>1`、`ZH87224 #51` 冗余算子剥离。
    - **管理员原创发帖**（`WL13229` + `KH94146` 254 篇验证原创）：`min(rank(A), rank(B))` 双支融合、禁 `ts_decay_linear(rank(x), d)` 无 `dense=true`、禁插噪声降 PC、单数据集 ATOM 免 `IS_LADDER_SHARPE`。
 2. **20% 兜底资料库**：**仅当前述 80% 体系无法解决当前卡点时**，才翻查普通中文论坛帖子（`brain-forum-browse` / `brain-alpha-judge` 语料）寻找补充思路。
 

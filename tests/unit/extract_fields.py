@@ -1,7 +1,11 @@
-﻿import json
+﻿# 一次性字段取数脚本（历史产物）。
+# 原数据源 C:\Users\31186\.gemini\antigravity\brain\<会话>\steps\605*\output.txt
+# 为旧机器/旧会话临时输出，2026-12-03 核实已不存在；如需复用，先从平台重新导出，再把路径填回 DATA_GLOB。
+import json
 import glob
 
-for f in glob.glob(r'C:\Users\31186\.gemini\antigravity\brain\64f3a19e-6d98-40e0-9629-0f3c78078de4\.system_generated\steps\605*\output.txt'):
+DATA_GLOB = ""  # 旧 31186 会话路径已失效，留空；重新取数后在此填写
+for f in glob.glob(DATA_GLOB):
     with open(f, 'r', encoding='utf-8') as file:
         data = json.load(file)
         if data.get('count', 0) > 0:

@@ -8,8 +8,11 @@
 """
 from __future__ import annotations
 
+import atexit
 import json
 import re
+import sys
+import time
 from pathlib import Path
 from typing import Iterable
 
@@ -23,6 +26,66 @@ REFERENCE_FORUM = WS / "reference" / "forum"
 TOP100_DIR = REFERENCE_FORUM / "top100_2026Q4"
 ADMIN_DIR = REFERENCE_FORUM / "admin_posts"
 OFFICIAL_GUIDES_DIR = WS / "docs" / "official_guides"
+LOG_DIR = WS / "logs"
+
+
+# ---------------------------------------------------------------- 双写日志（终端 + 文件）
+class _TeeWriter:
+    """stdout/stderr 双写：原样透传终端，同时落盘日志；flush 同步两路。"""
+
+    def __init__(self, original: object, log_file) -> None:
+        self._original = original
+        self._file = log_file
+
+    def write(self, text: str) -> int:
+        if text:
+            self._original.write(text)
+            self._file.write(text)
+        return len(text) if text else 0
+
+    def flush(self) -> None:
+        self._original.flush()
+        self._file.flush()
+
+    def isatty(self) -> bool:
+        return getattr(self._original, "isatty", lambda: False)()
+
+    def __getattr__(self, name: str):
+        return getattr(self._original, name)
+
+
+def setup_file_tee(stem: str, log_dir: Path | None = None) -> Path:
+    """把当前进程 stdout/stderr 双写到 ``logs/<stem>_<时间戳>.log``。
+
+    - 终端输出完全不变；日志 UTF-8、行缓冲；
+    - 重复调用安全：第二次只换挂日志文件，不重复包装原流；
+    - 进程退出时自动 flush。返回日志文件路径。
+    """
+    log_dir = Path(log_dir) if log_dir else LOG_DIR
+    log_dir.mkdir(parents=True, exist_ok=True)
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    log_path = log_dir / f"{stem}_{ts}.log"
+    f = log_path.open("a", encoding="utf-8", errors="replace", buffering=1)
+
+    def _swap(attr: str) -> None:
+        stream = getattr(sys, attr)
+        if isinstance(stream, _TeeWriter):
+            old = stream._file
+            stream._file = f
+            if old is not f and not old.closed:
+                old.close()
+        else:
+            setattr(sys, attr, _TeeWriter(stream, f))
+
+    def _close() -> None:
+        if not f.closed:
+            f.flush()
+            f.close()
+
+    _swap("stdout")
+    _swap("stderr")
+    atexit.register(_close)
+    return log_path
 
 MODEL_NAME = "BAAI/bge-small-zh-v1.5"
 MODEL_DIR = WS / "data" / "forum_kb" / "model" / MODEL_NAME.split("/")[-1]

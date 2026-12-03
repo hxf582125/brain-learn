@@ -1,6 +1,6 @@
 # `wq_research_v2` — WorldQuant BRAIN D1-Only 模块化研究引擎
 
-遵循 [experience_profile.md](file:///C:/Users/31186/.gemini/config/experience_profile.md)、[AGENTS.md](../AGENTS.md) 与 [CONTEXT.md](../CONTEXT.md) 构建的全新模块化 Python 研究引擎。
+遵循 [AGENTS.md](../AGENTS.md) 与 [CONTEXT.md](../CONTEXT.md) 构建的全新模块化 Python 研究引擎。
 
 ## 核心硬约束
 

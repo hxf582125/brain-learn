@@ -21,6 +21,7 @@ try:  # 兼容两种导入方式
         WS,
         chunk_admin_post,
         chunk_official_doc,
+        setup_file_tee,
     )
 except ImportError:  # pragma: no cover
     from kb_common import (
@@ -30,6 +31,7 @@ except ImportError:  # pragma: no cover
         WS,
         chunk_admin_post,
         chunk_official_doc,
+        setup_file_tee,
     )
 
 # ---------------------------------------------------------------- 噪音排除
@@ -152,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    log_path = setup_file_tee("ingest_official")
+    print(f"[log] 终端输出同时落盘: {log_path}", flush=True)
     OFFICIAL_DIR.mkdir(parents=True, exist_ok=True)
     extra_dirs = [
         Path(d) if Path(d).is_absolute() else WS / d for d in (a.extra_dir or [])

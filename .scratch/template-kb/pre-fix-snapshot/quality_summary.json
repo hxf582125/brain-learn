@@ -1,0 +1,506 @@
+{
+  "generated_at": "2026-12-03T11:32:54",
+  "total": 439,
+  "degenerate_excluded": 13,
+  "by_category": {
+    "cross_sectional": 57,
+    "time_series": 148,
+    "composite": 198,
+    "group_relative": 10,
+    "other": 17,
+    "unary_transform": 9
+  },
+  "by_complexity": {
+    "simple_unary": 148,
+    "two_stage": 192,
+    "composite_nested": 99
+  },
+  "by_heat": {
+    "consensus": 35,
+    "shared": 164,
+    "single_source": 240
+  },
+  "legacy_overlap": 210,
+  "new_skeletons": 229,
+  "needs_review": 34,
+  "consensus_top": [
+    {
+      "id": "tpl.acc17dcc23d62536",
+      "skeleton": "rank({field})",
+      "ops": [
+        "rank"
+      ],
+      "origins": 273,
+      "category": "cross_sectional"
+    },
+    {
+      "id": "tpl.e2254b045c01130c",
+      "skeleton": "ts_delta({field},N)",
+      "ops": [
+        "ts_delta"
+      ],
+      "origins": 142,
+      "category": "time_series"
+    },
+    {
+      "id": "tpl.3e31ccaa44da4394",
+      "skeleton": "ts_rank({field},N)",
+      "ops": [
+        "ts_rank"
+      ],
+      "origins": 138,
+      "category": "time_series"
+    },
+    {
+      "id": "tpl.e9f07db33de028a3",
+      "skeleton": "ts_mean({field},N)",
+      "ops": [
+        "ts_mean"
+      ],
+      "origins": 115,
+      "category": "time_series"
+    },
+    {
+      "id": "tpl.25a99e1965cb2b0d",
+      "skeleton": "ts_zscore({field},N)",
+      "ops": [
+        "ts_zscore"
+      ],
+      "origins": 89,
+      "category": "time_series"
+    },
+    {
+      "id": "tpl.f7bc659155753576",
+      "skeleton": "group_neutralize({field},GROUP)",
+      "ops": [
+        "group_neutralize"
+      ],
+      "origins": 82,
+      "category": "cross_sectional"
+    },
+    {
+      "id": "tpl.7a5fb1191d6172ba",
+      "skeleton": "group_rank({field},GROUP)",
+      "ops": [
+        "group_rank"
+      ],
+      "origins": 75,
+      "category": "cross_sectional"
+    },
+    {
+      "id": "tpl.04a6e8c0517e98db",
+      "skeleton": "rank(ts_delta({field},N))",
+      "ops": [
+        "rank",
+        "ts_delta"
+      ],
+      "origins": 51,
+      "category": "composite"
+    },
+    {
+      "id": "tpl.a389cdc522c961c1",
+      "skeleton": "ts_std_dev({field},N)",
+      "ops": [
+        "ts_std_dev"
+      ],
+      "origins": 49,
+      "category": "time_series"
+    },
+    {
+      "id": "tpl.d9c03b495fc0adf4",
+      "skeleton": "ts_decay_linear({field},N)",
+      "ops": [
+        "ts_decay_linear"
+      ],
+      "origins": 45,
+      "category": "time_series"
+    },
+    {
+      "id": "tpl.33528af61acb862b",
+      "skeleton": "rank(ts_mean({field},N))",
+      "ops": [
+        "rank",
+        "ts_mean"
+      ],
+      "origins": 42,
+      "category": "composite"
+    },
+    {
+      "id": "tpl.6d45ce1b692bca90",
+      "skeleton": "group_zscore({field},GROUP)",
+      "ops": [
+        "group_zscore"
+      ],
+      "origins": 36,
+      "category": "cross_sectional"
+    },
+    {
+      "id": "tpl.829bd31f8bf03c42",
+      "skeleton": "group_mean({field},N,GROUP)",
+      "ops": [
+        "group_mean"
+      ],
+      "origins": 35,
+      "category": "group_relative"
+    },
+    {
+      "id": "tpl.ae1c7b226f3f8b8d",
+      "skeleton": "ts_sum({field},N)",
+      "ops": [
+        "ts_sum"
+      ],
+      "origins": 33,
+      "category": "time_series"
+    },
+    {
+      "id": "tpl.d81add19de48fd2a",
+      "skeleton": "days_from_last_change({field})",
+      "ops": [
+        "days_from_last_change"
+      ],
+      "origins": 32,
+      "category": "other"
+    }
+  ],
+  "needs_review_list": [
+    {
+      "id": "tpl.829bd31f8bf03c42",
+      "skeleton": "group_mean({field},N,GROUP)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 35
+    },
+    {
+      "id": "tpl.da7c4db8c65ffaae",
+      "skeleton": "log({field})",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 21
+    },
+    {
+      "id": "tpl.4b1b453de0d0a55c",
+      "skeleton": "sqrt({field})",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 18
+    },
+    {
+      "id": "tpl.969db6e6eb9293fc",
+      "skeleton": "inverse({field})",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 11
+    },
+    {
+      "id": "tpl.35d997f31b1d3b2f",
+      "skeleton": "group_std_dev({field},GROUP)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 4
+    },
+    {
+      "id": "tpl.d6855faf105ab478",
+      "skeleton": "log(ts_mean({field},N))",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 4
+    },
+    {
+      "id": "tpl.e4c1d3e42b4a1bec",
+      "skeleton": "log({field}/ts_delay({field},N))",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 4
+    },
+    {
+      "id": "tpl.e918b3905d29a78c",
+      "skeleton": "group_count({field},GROUP)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 4
+    },
+    {
+      "id": "tpl.2e2670f291281c93",
+      "skeleton": "rank(ts_product(N+{field},N)-N)",
+      "risk": [
+        "window_overflow"
+      ],
+      "origins": 3
+    },
+    {
+      "id": "tpl.3299c98dc4651213",
+      "skeleton": "rank(log({field}))",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 2
+    },
+    {
+      "id": "tpl.6e173d4281a9a717",
+      "skeleton": "log({field}+N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 2
+    },
+    {
+      "id": "tpl.7547fc25aa057b3b",
+      "skeleton": "log({field})*N",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 2
+    },
+    {
+      "id": "tpl.879d73c6087b90e9",
+      "skeleton": "ts_mean(log({field}+N),N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 2
+    },
+    {
+      "id": "tpl.f24d34f1e7357738",
+      "skeleton": "rank(sqrt({field}))",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 2
+    },
+    {
+      "id": "tpl.0502e888ce8bdd98",
+      "skeleton": "ts_sum(log({field}),N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.15c3fed1b5a7fe97",
+      "skeleton": "ts_product(N+group_mean({field},N,GROUP),N)-N",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.18c3ee043da23e99",
+      "skeleton": "{field}/group_sum({field},GROUP)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.1a40300aebdb9276",
+      "skeleton": "ts_backfill(log({field}+N),N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.3a2eac1688b5e73a",
+      "skeleton": "ts_corr({field},group_mean({field},N,GROUP),N)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.3ddf50f0f6db5179",
+      "skeleton": "rank(ts_mean(log({field}),N))",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.3e38dfd4df5c56b4",
+      "skeleton": "{field}-group_mean({field},N,GROUP)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.45b0038ecc8e420a",
+      "skeleton": "ts_delta(log({field}),N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.504b3b01de6dd0ed",
+      "skeleton": "sqrt(abs({field}))*sign({field})",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.591e497efc9360c2",
+      "skeleton": "log(abs({field})+N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.62b3e3de800ec86c",
+      "skeleton": "ts_std_dev({field},N)*sqrt(N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.7bbe42711d14c3f4",
+      "skeleton": "ts_std_dev(log(group_backfill({field},GROUP,N)),N)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.90dd328112854f99",
+      "skeleton": "ts_delay(ts_mean({field}-group_mean({field},N,GROUP),N),N)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.918543c1d44708fa",
+      "skeleton": "ts_product({field},N)+ts_delta({field},N)",
+      "risk": [
+        "window_overflow"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.a323df1a154a3669",
+      "skeleton": "ts_mean({field}-group_mean({field},N,GROUP),N)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.aad2bf5b9f764fcd",
+      "skeleton": "ts_product({field}+N,N)-N",
+      "risk": [
+        "window_overflow"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.d7cc8895d9b92bdf",
+      "skeleton": "group_rank(-ts_delta(log({field}),N),GROUP)",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.dbe9d410eb1ef775",
+      "skeleton": "inverse(ts_mean(N/{field},N))",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.dcc74c274dba0b82",
+      "skeleton": "group_sum(abs({field}),GROUP)",
+      "risk": [
+        "market_constant"
+      ],
+      "origins": 1
+    },
+    {
+      "id": "tpl.fd5b4f3b720a968e",
+      "skeleton": "log(ts_mean({field},N))-log(ts_mean({field},N))",
+      "risk": [
+        "domain_sensitive"
+      ],
+      "origins": 1
+    }
+  ],
+  "degenerate_list": [
+    {
+      "id": "tpl.2d5f23245795ef59",
+      "skeleton": "sqrt(rank(ts_mean({field},N)/ts_mean({field},N)))",
+      "origins": 5
+    },
+    {
+      "id": "tpl.1b016199c1feb309",
+      "skeleton": "ts_mean({field},N)-ts_mean({field},N)",
+      "origins": 4
+    },
+    {
+      "id": "tpl.c9e24297a35c4a45",
+      "skeleton": "rank(ts_mean({field},N)-ts_mean({field},N))",
+      "origins": 4
+    },
+    {
+      "id": "tpl.2a4ceb070e600ecb",
+      "skeleton": "ts_rank({field},N)-ts_rank({field},N)",
+      "origins": 3
+    },
+    {
+      "id": "tpl.f8ebb5ed77b39b78",
+      "skeleton": "ts_mean({field},N)/ts_mean({field},N)",
+      "origins": 3
+    },
+    {
+      "id": "tpl.1b7fd479ca12b511",
+      "skeleton": "rank(ts_mean({field},N)/ts_mean({field},N))",
+      "origins": 2
+    },
+    {
+      "id": "tpl.c4cefbed8b7a198e",
+      "skeleton": "ts_sum({field},N)-ts_sum({field},N)",
+      "origins": 2
+    },
+    {
+      "id": "tpl.fb92e53bac86bb3e",
+      "skeleton": "abs(ts_mean({field},N)/ts_mean({field},N)-N)",
+      "origins": 2
+    },
+    {
+      "id": "tpl.446d86dac8b99b68",
+      "skeleton": "kth_element({field},N,N)-kth_element({field},N,N)",
+      "origins": 1
+    },
+    {
+      "id": "tpl.7058f07860b71489",
+      "skeleton": "ts_delta({field},N)-ts_delta({field},N)",
+      "origins": 1
+    },
+    {
+      "id": "tpl.98ab1a0dc9f607b6",
+      "skeleton": "group_zscore(ts_zscore(ts_mean({field},N)-ts_mean({field},N),N),GROUP)",
+      "origins": 1
+    },
+    {
+      "id": "tpl.df5f6b9f30229db4",
+      "skeleton": "ts_std_dev({field},N)/ts_std_dev({field},N)",
+      "origins": 1
+    },
+    {
+      "id": "tpl.f9804c949ead271b",
+      "skeleton": "ts_mean({field},N)/ts_mean({field},N)*ts_delta({field},N)",
+      "origins": 1
+    }
+  ]
+}
