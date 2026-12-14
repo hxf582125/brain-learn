@@ -7,6 +7,7 @@ CLI（search.py）与 MCP 工具（forum_kb/server.py 的 search_wqb_templates�
 from __future__ import annotations
 
 import json
+import sys
 
 try:
     from . import embedding
@@ -23,28 +24,48 @@ _table = None
 FULL_SCAN_CAP = 5000
 
 
+def _log(msg: str) -> None:
+    """诊断日志：只写 stderr。MCP stdio/HTTP 下 stdout 归协议，写入即污染。"""
+    print(f"[template_kb] {msg}", file=sys.stderr, flush=True)
+
+
 def _open_table():
-    """懒加载 LanceDB 连接与模板表；表不存在返回 None。"""
+    """懒加载 LanceDB 连接与模板表；表不存在返回 None（下次调用会重试）。
+
+    关键点：
+    - lancedb 0.41.0 的 ``list_tables()`` 返回有状态迭代器 ``TableListing``（无 len、
+      迭代即消耗），必须先 ``set()`` 物化再做成员判断，否则 ``in`` 结果随调用次序漂移。
+    - 失败**不落负缓存**：旧实现 ``_table = False`` 会把一次瞬时故障（表未建/目录未挂载/
+      索引重建间隙）永久固化成进程期 0 召回，且无任何日志。改为每次返回 None 让下次
+      调用重连自愈。
+    """
     global _table
     if _table is None:
         import lancedb
 
         db = lancedb.connect(str(TEMPLATE_DB_DIR))
-        if TEMPLATE_TABLE in db.list_tables():
+        names = set(db.list_tables())
+        if TEMPLATE_TABLE in names:
             _table = db.open_table(TEMPLATE_TABLE)
         else:
-            _table = False  # 显式标记表不存在，避免每次重试连接
+            _log(f"模板表 {TEMPLATE_TABLE} 不存在于 {TEMPLATE_DB_DIR}（现有表: {sorted(names)}），本次返回空")
+            return None
     return _table or None
 
 
 def _hybrid(table, query: str, qv: list[float], limit: int) -> list[dict]:
     try:
         return table.search(query_type="hybrid").text(query).vector(qv).limit(limit).to_list()
-    except Exception:  # noqa: BLE001
-        try:
-            return table.search(qv).limit(limit).to_list()
-        except Exception:  # noqa: BLE001
-            return []
+    except Exception as exc:  # noqa: BLE001
+        # 旧实现静默 pass：FTS 挂了只会表现为"召回变差/变空"，无任何可查信号。
+        _log(f"hybrid 检索失败，降级纯向量: {type(exc).__name__}: {exc}")
+    try:
+        rows = table.search(qv).limit(limit).to_list()
+        _log("已降级为纯向量检索（无词法通道）")
+        return rows
+    except Exception as exc:  # noqa: BLE001
+        _log(f"纯向量检索同样失败，返回空: {type(exc).__name__}: {exc}")
+        return []
 
 
 def _collect(rows: list[dict], top_k: int, operator, category, heat,
@@ -118,6 +139,14 @@ def search(
         if len(out) >= top_k or _attempt == 2:
             break
         pool *= 2
+
+    # 通用兜底：语义/词法双通道召回为空，但存在结构化过滤条件时，退化为全表扫描
+    # 按过滤条件捞取（FULL_SCAN_CAP 保护），保证 operator=/category= 等结构化检索
+    # 在向量与 FTS 均异常或未建时仍可用，而非直接空结果。
+    if not out and (operator or category or heat or source_side or legacy):
+        _log("语义召回为空，触发结构化全表扫描兜底")
+        rows = table.search().limit(FULL_SCAN_CAP).to_list()
+        out = _collect(rows, top_k, operator, category, heat, source_side, legacy)
     return out
 
 

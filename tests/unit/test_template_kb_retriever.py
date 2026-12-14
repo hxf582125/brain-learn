@@ -63,6 +63,17 @@ class _FakeTable:
         return _FakeQuery(self._rows)
 
 
+class _EmptyVectorTable(_FakeTable):
+    """语义/向量检索恒为空、但全表扫描有数据的表（模拟 0 召回场景）。"""
+
+    def search(self, *_a, **_k):
+        if _k.get("query_type") == "hybrid" or (_a and _a[0] is not None):
+            self.vector_search_used = True
+            return _FakeQuery([])
+        self.full_scan_used = True
+        return _FakeQuery(self._rows)
+
+
 class _FakeModel:
     def encode(self, *_a, **_k):
         class V(list):
@@ -102,6 +113,26 @@ class TestRetriever(unittest.TestCase):
     def test_missing_table_returns_empty(self):
         retriever._open_table = lambda: None
         self.assertEqual(retriever.search("任何查询"), [])
+
+    def test_structured_fallback_when_semantic_empty(self):
+        # 语义/词法双通道恒为空（模拟历史 0 召回），但存在 operator 过滤时应触发全表扫描兜底
+        table = _EmptyVectorTable(self.rows)
+        retriever._open_table = lambda: table
+        embedding.get_model = lambda: _FakeModel()
+        out = retriever.search("任何查询", operator="ts_delta", top_k=5)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["skeleton"], "ts_delta({field},N)")
+        self.assertTrue(table.vector_search_used)
+        self.assertTrue(table.full_scan_used)
+
+    def test_no_fallback_without_filter(self):
+        # 语义召回为空且无结构化过滤时，不做全表扫描（不返回噪声）
+        table = _EmptyVectorTable(self.rows)
+        retriever._open_table = lambda: table
+        embedding.get_model = lambda: _FakeModel()
+        out = retriever.search("任何查询", top_k=5)
+        self.assertEqual(out, [])
+        self.assertFalse(table.full_scan_used)
 
     def test_legacy_filter(self):
         retriever._open_table = lambda: _FakeTable(self.rows)
