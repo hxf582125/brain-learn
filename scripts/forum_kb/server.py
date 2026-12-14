@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import os
 import random
 import re
@@ -143,18 +144,83 @@ def _encode_query(query: str) -> list[float]:
     return model.encode(QUERY_INSTRUCTION + query, normalize_embeddings=True).tolist()
 
 
+def _log(msg: str) -> None:
+    """诊断日志：只写 stderr。stdio 传输下 stdout 归 MCP 协议，写入即污染。"""
+    print(f"[wqb-kb] {msg}", file=sys.stderr, flush=True)
+
+
 def _hybrid(table, query: str, qv: list[float], limit: int, where: str | None = None) -> list[dict]:
     def _apply(qb):
         return qb.where(where) if where else qb
 
     try:
         return _apply(table.search(query_type="hybrid").text(query).vector(qv)).limit(limit).to_list()
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001
+        # 以前这里静默 pass：FTS 挂了只会表现为"结果变差"，没有任何信号可查。
+        _log(f"hybrid 检索失败，降级为纯向量：{type(exc).__name__}: {exc}")
     try:
-        return _apply(table.search(qv)).limit(limit).to_list()
-    except Exception:
+        rows = _apply(table.search(qv)).limit(limit).to_list()
+        _log("已降级为纯向量检索（无词法通道），本次召回质量可能下降")
+        return rows
+    except Exception as exc:  # noqa: BLE001
+        _log(f"向量检索同样失败，返回空结果：{type(exc).__name__}: {exc}")
         return []
+
+
+def _chunk_body(text: str) -> str:
+    """去掉 QA 块首行的 `posts/{id} 标题/作者/点赞` 溯源头，只留 Q/A 正文。"""
+    _, _, rest = (text or "").partition("\n")
+    return rest.strip()
+
+
+def _merge_with_quota(official_rows: list[dict], admin_rows: list[dict], top_k: int) -> list[dict]:
+    """官方准则与管理员帖按配额合并，官方恒排前但给管理员帖保留保底席位。
+
+    历史缺陷：两侧各取 top_k 后按 kind 稳定排序再截断，官方块（784 块，远多于
+    top_k）必然填满名额，管理员帖（1,745 块）100% 被切掉，"补管理员帖"形同虚设。
+    改为配额制：官方 ceil(2/3)，管理员补足剩余；任一侧不足时由另一侧回填。
+    """
+    top_k = max(1, int(top_k))
+    official_quota = min(top_k, max(1, (top_k * 2 + 2) // 3))
+    picked_official = list(official_rows[:official_quota])
+    picked_admin = list(admin_rows[: max(0, top_k - official_quota)])
+
+    shortfall = top_k - len(picked_official) - len(picked_admin)
+    if shortfall > 0:
+        extra = official_rows[len(picked_official): len(picked_official) + shortfall]
+        picked_official.extend(extra)
+        shortfall = top_k - len(picked_official) - len(picked_admin)
+    if shortfall > 0:
+        extra = admin_rows[len(picked_admin): len(picked_admin) + shortfall]
+        picked_admin.extend(extra)
+
+    return picked_official + picked_admin
+
+
+def _fallback_snippet(bodies: list[str]) -> str:
+    """命中片段：已检索到的 QA 正文，按原文同一上限截断。"""
+    text = "\n\n".join(b for b in bodies if b).strip()
+    cap = _original_cap()
+    if len(text) > cap:
+        text = text[:cap] + "\n\n……（片段过长，已截断）"
+    return text
+
+
+def _query_seed(query: str) -> int:
+    """稳定的 query 种子。
+
+    不能用内置 hash()：str 的 hash 受 PYTHONHASHSEED 随机盐影响，进程重启就变，
+    等于没种子。这里用 md5 前 8 字节，跨进程、跨平台一致。
+    """
+    return int.from_bytes(hashlib.md5(query.encode("utf-8")).digest()[:8], "big")
+
+
+def _forum_random_enabled() -> bool:
+    """WQB_KB_FORUM_RANDOM=0 关闭随机补充，改取排序靠前的候选（排查 / A/B 用）。
+
+    每次调用实时读环境变量，便于测试与运行期切换。
+    """
+    return (os.environ.get("WQB_KB_FORUM_RANDOM", "1") or "1").strip() != "0"
 
 
 def _dedupe(rows: list[dict]) -> list[dict]:
@@ -168,8 +234,27 @@ def _dedupe(rows: list[dict]) -> list[dict]:
     return out
 
 
+def _original_cap() -> int:
+    """原文截断长度。可用 WQB_KB_ORIGINAL_CHARS 调整，便于在不改代码的前提下试预算。"""
+    try:
+        return max(100, int(os.environ.get("WQB_KB_ORIGINAL_CHARS", str(MAX_ORIGINAL_CHARS))))
+    except (TypeError, ValueError):
+        return MAX_ORIGINAL_CHARS
+
+
+def _truncate_original(text: str) -> str:
+    cap = _original_cap()
+    if len(text) <= cap:
+        return text
+    return text[:cap] + "\n\n……（原文过长，已截断，完整原文见 reference/forum）"
+
+
 def _read_original(post_id: str) -> str:
-    """全文反查：从 reference/forum 读回 Markdown 原文（缓存 + 长度上限）。"""
+    """全文反查：从 reference/forum 读回 Markdown 原文。
+
+    缓存的是**未截断**的原文，截断在输出时按 `_original_cap()` 施加，
+    这样调整 cap 不必清缓存。
+    """
     if post_id in _original_md_cache:
         return _original_md_cache[post_id]
     try:
@@ -177,8 +262,6 @@ def _read_original(post_id: str) -> str:
         text = p.read_text(encoding="utf-8", errors="replace") if p else ""
     except Exception:
         text = ""
-    if len(text) > MAX_ORIGINAL_CHARS:
-        text = text[:MAX_ORIGINAL_CHARS] + f"\n\n……（原文过长，已截断，完整原文见 reference/forum）"
     _original_md_cache[post_id] = text
     return text
 
@@ -250,15 +333,15 @@ def search_wqb_official_guidelines(query: str, top_k: int = 15) -> str:
         qv = _encode_query(query)
         top_k = max(1, int(top_k))
         # 官方准则单独检索再补管理员帖：管理员帖占比 95%，混检会淹没官方准则
-        official = _hybrid(table, query, qv, top_k, where="kind = 'official_doc'")
-        admin = _hybrid(table, query, qv, top_k, where="kind = 'admin_post'")
-        results = _dedupe(official + admin)
+        official = _dedupe(_hybrid(table, query, qv, top_k, where="kind = 'official_doc'"))
+        admin = _dedupe(_hybrid(table, query, qv, top_k, where="kind = 'admin_post'"))
+        # 配额合并：官方恒排前，同时给管理员帖保底席位（旧写法按 kind 稳定排序后截断，
+        # 官方块必然填满 top_k，管理员帖全被切掉）
+        results = _merge_with_quota(official, admin, top_k)
         if not results:
-            results = _dedupe(_hybrid(table, query, qv, top_k))
+            results = _dedupe(_hybrid(table, query, qv, top_k))[:top_k]
         if not results:
             return "⚠️ 未找到相关规则。"
-        # 双保险：官方准则块必须排在管理员帖之前；总量封顶 top_k
-        results = sorted(results, key=lambda r: 0 if r.get("kind") == "official_doc" else 1)[:top_k]
         out = ["💡 【官方指令级知识库】检索结果："]
         out.append(f"🔔 [系统强制指令]: 今天是 {datetime.date.today()}。请优先采纳最新记录。\n")
         for idx, row in enumerate(results):
@@ -277,8 +360,10 @@ def search_wqb_official_guidelines(query: str, top_k: int = 15) -> str:
 def search_wqb_forum_experience(query: str, top_k: int = 10) -> str:
     """【次高优先级 / 辅助补充调用】检索 WorldQuant Brain (WQB) 社区论坛经验。
 
-    动态采样：多倍候选池去重后保留最相关前 7 篇，其余随机采样（防信息茧房）；
-    全文反查：按帖子 ID 读回 reference/forum 下的完整 Markdown 原文，
+    动态采样：多倍候选池去重后保留最相关 min(7, top_k) 篇，其余按 query 种子化
+    采样（防信息茧房且同 query 可复现；WQB_KB_FORUM_RANDOM=0 关闭）；
+    全文反查：每篇先给【检索片段】（命中的 QA，必然相关），再给【文章正文内容】
+    （reference/forum 原文，按 WQB_KB_ORIGINAL_CHARS 截断，默认 6000 字符）。
     保留代码、算子参数与上下文。
     """
     query = (query or "").strip()
@@ -295,49 +380,70 @@ def search_wqb_forum_experience(query: str, top_k: int = 10) -> str:
         # 候选池：目标 max(top_k*3, 30)，检索窗口逐级翻倍直到凑够或触顶
         target_pool = max(top_k * 3, 30)
         limit = max(target_pool * 10, 300)
-        unique: list[tuple[str, str]] = []
-        while len(unique) < target_pool and limit <= 5000:
+        order: list[str] = []          # 帖子 ID，按首次命中顺序
+        headers: dict[str, str] = {}   # 溯源头（标题/作者/点赞）
+        bodies: dict[str, list[str]] = {}  # 已检索到的 QA 片段，供原文缺失时兜底
+        while len(order) < target_pool and limit <= 5000:
             rows = _hybrid(table, query, qv, limit)
             if not rows:
                 break
-            unique, seen = [], set()
+            order, headers, bodies = [], {}, {}
             for row in rows:
                 text = row.get("text", "") or ""
                 pid = row.get("post_id") or ""
                 if not pid:
                     m = re.search(r"posts/(\d+)", text)
                     pid = m.group(1) if m else ""
-                if not pid or pid in seen:
+                if not pid:
                     continue
-                seen.add(pid)
-                unique.append((pid, row_text_header(row)))
-            if len(unique) >= target_pool or len(rows) < limit:
+                if pid not in headers:
+                    order.append(pid)
+                    headers[pid] = row_text_header(row)
+                    bodies[pid] = []
+                body = _chunk_body(text)
+                if body and body not in bodies[pid]:
+                    bodies[pid].append(body)
+            if len(order) >= target_pool or len(rows) < limit:
                 break
             limit *= 2
 
-        if not unique:
+        if not order:
             return "未能从检索结果中提取到有效的文章ID链接。"
 
-        # 动态采样：前 7 篇核心命中，其余随机扩充
-        if len(unique) > top_k:
-            core = unique[: min(7, len(unique))]
-            rest = unique[len(core):]
-            need = top_k - len(core)
-            final = core + (random.sample(rest, min(need, len(rest))) if need > 0 else [])
+        # 动态补充：前 min(7, top_k) 篇核心命中 + 其余从候选池补充
+        # 种子化采样（不是无种子随机）：同一 query 结果稳定、可复现、可 A/B；
+        # 不同 query 种子不同，仍能跳出固定 7 篇。core 上限必须跟着 top_k 走，
+        # 否则 top_k<7 时恒返回 7 篇（旧实现的实际行为）。
+        core_n = min(7, top_k)
+        core = order[:core_n]
+        rest = order[core_n:]
+        need = max(0, top_k - len(core))
+        if need == 0 or not rest:
+            final = core
+        elif _forum_random_enabled():
+            rng = random.Random(_query_seed(query))
+            final = core + rng.sample(rest, min(need, len(rest)))
         else:
-            final = unique
+            final = core + rest[:need]
 
         out = [f"💬 【社区高纯度经验长文原文】检索结果（共关联 {len(final)} 篇文章）：", ""]
-        for idx, (pid, header) in enumerate(final):
+        for idx, pid in enumerate(final):
             mark = "核心命中" if idx < 7 else "随机扩充"
             out.append(f"==================== 【社区经验文档 {idx + 1} ({mark}) | 文章ID: {pid}】 ====================")
-            out.append(header or f"posts/{pid}")
+            out.append(headers.get(pid) or f"posts/{pid}")
+            # 顺序不可反：命中片段是唯一保证与 query 相关的部分，必须先出。
+            # 原文可能超过 cap 被截断，答案不一定落在返回的前缀里；旧实现只返回
+            # 原文前缀、把已检索到的 chunk 丢掉，等于用"整篇的开头"赌"答案在前面"。
+            snippet = _fallback_snippet(bodies.get(pid, []))
             original = _read_original(pid)
+            if snippet:
+                out.append("【检索片段（命中 QA，与本次查询直接相关）】")
+                out.append(snippet)
             if original:
                 out.append("【文章正文内容】")
-                out.append(original)
-            else:
-                out.append("（未找到原始 Markdown，仅返回检索片段）")
+                out.append(_truncate_original(original))
+            elif not snippet:
+                out.append("（未找到原文，且本次无可用检索片段）")
             out.append("")
         return "\n".join(out)
     except Exception as exc:  # noqa: BLE001

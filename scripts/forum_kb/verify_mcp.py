@@ -59,8 +59,13 @@ async def _run() -> int:
                     if "表不存在" in text:
                         print("  [back-ref] SKIP（论坛表未建，预期空表状态）")
                     else:
-                        ok = "文章正文内容" in text or "未找到原始 Markdown" in text
-                        print(f"  [back-ref] {'OK' if ok else 'MISSING'}")
+                        # 不变量：每篇都必须带回正文，原文或 QA 片段二者其一。
+                        # 旧断言只认"文章正文内容"，掩盖了 97.7% 帖子反查失败的事实。
+                        has_original = "【文章正文内容】" in text
+                        has_snippet = "【检索片段" in text
+                        ok = has_original or has_snippet
+                        mode = "原文" if has_original else ("片段兜底" if has_snippet else "无正文")
+                        print(f"  [back-ref] {'OK' if ok else 'MISSING'}({mode})")
                         if not ok:
                             return 1
                 if not text or text.startswith("❌"):

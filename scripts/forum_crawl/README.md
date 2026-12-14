@@ -22,8 +22,7 @@
 
 ```powershell
 # 全量转换（帖子 + 帮助文章），产物落 staging/forum_import/
-conda run -n brain-learn python scripts\forum_crawl\import_webdatascope.py `
-  --input "staging\forum_import\raw\WQP_CommunityState_20261201_120000.json"
+conda run -n brain-learn python scripts\forum_crawl\import_webdatascope.py --input "staging\forum_import\raw\WQP_CommunityState_20261201_120000.json"
 
 # 只看帖子计划，不落盘
 conda run -n brain-learn python scripts\forum_crawl\import_webdatascope.py `

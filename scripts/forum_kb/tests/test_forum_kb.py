@@ -6,10 +6,12 @@
 from __future__ import annotations
 
 import ast
+import json
 import sys
 from pathlib import Path
 
 import atomize
+import eval_retrieval
 import ingest_forum
 import ingest_official
 import kb_common as kb
@@ -277,6 +279,15 @@ class _FakeTable:
         return _FakeQuery(self._rows)
 
 
+class _BrokenHybridTable(_FakeTable):
+    """模拟 FTS 索引缺失：hybrid 通道抛错，纯向量通道仍可用。"""
+
+    def search(self, *_a, **kwargs):
+        if kwargs.get("query_type") == "hybrid":
+            raise RuntimeError("FTS index unavailable")
+        return _FakeQuery(self._rows)
+
+
 class _FakeVec(list):
     def tolist(self):
         return list(self)
@@ -337,6 +348,210 @@ def test_forum_tool_back_references_original_markdown(monkeypatch) -> None:
     assert pid in out
     assert "【文章正文内容】" in out
     assert "浅谈我的一二三阶开发流程" in out  # 全文反查命中原始 Markdown
+
+
+def _mk_rows(kind: str, n: int) -> list[dict]:
+    """构造 official_doc / admin_post 两类行，doc_id 不重叠。"""
+    rows = []
+    for i in range(n):
+        if kind == "official_doc":
+            rows.append({
+                "doc_id": f"doc:{i}", "post_id": "", "kind": "official_doc",
+                "source": f"docs/guide_{i}.md",
+                "text": f"[官方准则] docs/guide_{i}.md 章节:门限\nTurnover 上限 {i}%",
+            })
+        else:
+            rows.append({
+                "doc_id": f"post:{i}:0", "post_id": str(i), "kind": "admin_post",
+                "source": f"admin_posts/{i}.md",
+                "text": f"posts/{i} 标题:管理员帖 {i}\n正文 {i}",
+            })
+    return rows
+
+
+def test_official_tool_keeps_admin_post_quota(monkeypatch) -> None:
+    """回归：官方块不得独占 top_k，管理员帖必须拿到保底席位。"""
+    _reset_server_state()
+    server._db_tables = {
+        "official": _FakeTable(_mk_rows("official_doc", 20) + _mk_rows("admin_post", 20)),
+        "forum": _FakeTable([]),
+    }
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    out = server.search_wqb_official_guidelines("Turnover 上限", top_k=15)
+    assert out.count("| 官方准则 |") == 10
+    assert out.count("| 管理员帖 |") == 5, "旧实现下管理员帖恒为 0"
+    assert out.index("| 官方准则 |") < out.index("| 管理员帖 |"), "官方仍须排在前面"
+
+
+def test_official_tool_backfills_when_official_short(monkeypatch) -> None:
+    """官方块不足配额时，管理员帖回填到 top_k，总量不缩水。"""
+    _reset_server_state()
+    server._db_tables = {
+        "official": _FakeTable(_mk_rows("official_doc", 2) + _mk_rows("admin_post", 20)),
+        "forum": _FakeTable([]),
+    }
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    out = server.search_wqb_official_guidelines("门限", top_k=15)
+    assert out.count("| 官方准则 |") == 2
+    assert out.count("| 管理员帖 |") == 13
+
+
+def test_forum_tool_falls_back_to_chunk_text(monkeypatch) -> None:
+    """回归：原文反查失败时，必须回退到已检索到的 QA 片段，不能只剩标题。"""
+    _reset_server_state()
+    pid = "90000000000001"  # 不在 reference/forum 内，反查必然失败
+    rows = [{
+        "doc_id": f"post:{pid}", "post_id": pid, "kind": "forum_qa",
+        "text": (
+            f"posts/{pid} 标题:无原文的帖子 作者:X 点赞:1\n\n"
+            "Q: 问题一？\nA: 答案一。\n\nQ: 问题二？\nA: 答案二。"
+        ),
+    }]
+    server._db_tables = {"official": _FakeTable([]), "forum": _FakeTable(rows)}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    out = server.search_wqb_forum_experience("问题一", top_k=3)
+    assert "【检索片段" in out
+    assert "答案一。" in out and "问题二？" in out
+    assert "【文章正文内容】" not in out, "该帖无原文，不应出现正文段"
+    assert "（未找到原始 Markdown，仅返回检索片段）" not in out
+
+
+def _mk_forum_rows(n: int) -> list[dict]:
+    """n 篇互不相同的假帖子，post_id 不会命中 reference/forum 真实文件。"""
+    base = 80000000000000
+    return [{
+        "doc_id": f"post:{base + i}", "post_id": str(base + i), "kind": "forum_qa",
+        "text": f"posts/{base + i} 标题:帖子 {i}\n\nQ: 问题 {i}？\nA: 答案 {i}。",
+    } for i in range(n)]
+
+
+def test_forum_tool_respects_small_top_k(monkeypatch) -> None:
+    """回归：top_k < 7 时不得超发（旧实现 core 恒取 7 篇）。"""
+    _reset_server_state()
+    server._db_tables = {"official": _FakeTable([]), "forum": _FakeTable(_mk_forum_rows(30))}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    assert server.search_wqb_forum_experience("问题", top_k=3).count("【社区经验文档") == 3
+    assert server.search_wqb_forum_experience("问题", top_k=1).count("【社区经验文档") == 1
+
+
+def test_forum_tool_same_query_is_deterministic(monkeypatch) -> None:
+    """回归：种子化采样后，同一 query 两次调用结果必须完全一致。"""
+    _reset_server_state()
+    server._db_tables = {"official": _FakeTable([]), "forum": _FakeTable(_mk_forum_rows(30))}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    first = server.search_wqb_forum_experience("问题", top_k=10)
+    second = server.search_wqb_forum_experience("问题", top_k=10)
+    assert first == second
+    assert first.count("【社区经验文档") == 10
+
+
+def test_forum_tool_random_can_be_disabled(monkeypatch) -> None:
+    """WQB_KB_FORUM_RANDOM=0 时按排序取前 top_k 篇，不再抽样。"""
+    _reset_server_state()
+    server._db_tables = {"official": _FakeTable([]), "forum": _FakeTable(_mk_forum_rows(30))}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+    monkeypatch.setenv("WQB_KB_FORUM_RANDOM", "0")
+
+    out = server.search_wqb_forum_experience("问题", top_k=10)
+    base = 80000000000000
+    assert out.count("【社区经验文档") == 10
+    assert f"文章ID: {base + 9}" in out
+    assert f"文章ID: {base + 10}" not in out
+
+
+def test_query_seed_is_stable_and_query_specific() -> None:
+    """种子必须跨进程稳定：md5 前 8 字节，不能用受 PYTHONHASHSEED 影响的 hash()。"""
+    assert server._query_seed("怎么降低 turnover") == server._query_seed("怎么降低 turnover")
+    assert server._query_seed("怎么降低 turnover") != server._query_seed("怎么提高 sharpe")
+    assert isinstance(server._query_seed("x"), int)
+
+
+# ------------------------------------------------------------------ 评测脚本
+def test_eval_rank_posts_dedupes_by_post_and_caps() -> None:
+    """chunk 排名折叠成帖子排名：同帖只取首次出现，且遵守 cap。"""
+    rows = [
+        {"post_id": "1", "text": ""},
+        {"post_id": "1", "text": ""},
+        {"post_id": "", "text": "posts/2 标题:x"},
+        {"post_id": "3", "text": ""},
+    ]
+    assert eval_retrieval._rank_posts(rows, cap=30) == ["1", "2", "3"]
+    assert eval_retrieval._rank_posts(rows, cap=2) == ["1", "2"]
+    assert eval_retrieval._rank_posts([], cap=30) == []
+
+
+def test_eval_build_set_writes_valid_cases(tmp_path, monkeypatch) -> None:
+    """build 产出的每条都必须有 query / post_id，且 query 非空。"""
+    qa = tmp_path / "qa"
+    qa.mkdir()
+    (qa / "111.qa.md").write_text(
+        "posts/111 标题:测试帖 作者:X 点赞:1\n\nQ: 这个报错怎么解决？\nA: 这样解决。\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "eval_set.jsonl"
+    monkeypatch.setattr(eval_retrieval.kb, "QA_DIR", qa)
+    monkeypatch.setattr(eval_retrieval, "EVAL_PATH", out)
+
+    assert eval_retrieval.build_eval_set(10, 42) == 0
+    lines = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines() if x.strip()]
+    assert len(lines) == 1
+    assert lines[0]["post_id"] == "111"
+    assert lines[0]["query"] == "这个报错怎么解决？"
+    assert lines[0]["mode"] == "verbatim"
+
+
+def test_hybrid_logs_degradation(monkeypatch, capsys) -> None:
+    """回归：hybrid 失败降级为纯向量时必须留痕，不能静默。"""
+    _reset_server_state()
+    server._db_tables = {"official": _BrokenHybridTable(_mk_rows("official_doc", 3)), "forum": _FakeTable([])}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    out = server.search_wqb_official_guidelines("门限", top_k=3)
+    assert "降级为纯向量" in capsys.readouterr().err
+    assert "Turnover 上限" in out, "降级后仍应返回纯向量结果"
+
+
+def test_forum_tool_snippet_precedes_original(monkeypatch) -> None:
+    """回归：有原文时也必须先给命中片段，再给原文。
+
+    旧实现只返回原文前缀，把已检索到的 chunk 丢掉；原文超过 cap 被截断时，
+    答案可能落在被切掉的后半段 —— 帖子找对了，内容却没给出去。
+    """
+    _reset_server_state()
+    pid = "42184733027991"  # 该帖在 reference/forum 下有原文
+    rows = [{
+        "doc_id": f"post:{pid}", "post_id": pid, "kind": "forum_qa",
+        "text": f"posts/{pid} 标题:浅谈我的一二三阶开发流程 作者:ES81271 点赞:19\n\nQ: 三阶怎么分工？\nA: 命中片段内容ABC。",
+    }]
+    server._db_tables = {"official": _FakeTable([]), "forum": _FakeTable(rows)}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    out = server.search_wqb_forum_experience("三阶开发流程", top_k=3)
+    assert "【检索片段" in out and "【文章正文内容】" in out
+    assert out.index("【检索片段") < out.index("【文章正文内容】"), "命中片段必须排在原文之前"
+    assert "命中片段内容ABC。" in out
+
+
+def test_original_cap_env_truncates(monkeypatch) -> None:
+    """WQB_KB_ORIGINAL_CHARS 可调原文预算，且截断发生在输出时（缓存不存截断结果）。"""
+    _reset_server_state()
+    pid = "42184733027991"
+    rows = [{
+        "doc_id": f"post:{pid}", "post_id": pid, "kind": "forum_qa",
+        "text": f"posts/{pid} 标题:浅谈我的一二三阶开发流程 作者:ES81271 点赞:19\n\nQ: q\nA: a",
+    }]
+    server._db_tables = {"official": _FakeTable([]), "forum": _FakeTable(rows)}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+    monkeypatch.setenv("WQB_KB_ORIGINAL_CHARS", "100")
+
+    out = server.search_wqb_forum_experience("三阶开发流程", top_k=1)
+    assert "已截断，完整原文见 reference/forum" in out
+    assert len(server._original_md_cache[pid]) > 100, "缓存里应是未截断原文"
 
 
 def test_tools_report_missing_index_gracefully(monkeypatch) -> None:

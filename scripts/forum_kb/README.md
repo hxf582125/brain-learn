@@ -242,7 +242,11 @@ python scripts/forum_kb/build_index.py --only forum
 docker restart brain-kb-mcp
 ```
 
-> 只改了 `server.py` 代码、没动表数据时，重启容器同样生效；但单纯重建表而不重启，新表不会被加载。
+> **改 `server.py` 也必须重启容器**：容器里的 Python 进程在启动时就把模块导入内存了，
+> 不会热加载磁盘上的新文件——`docker ps` 显示 `Up 6 days` 就意味着它跑的是 6 天前的代码。
+> 表数据重建同理：不重启则新表不会被加载。
+>
+> 走 stdio 形态（本地 IDE 直接拉起 `python server.py`）不需要手动重启，每次会话都是新进程。
 
 ---
 
@@ -252,8 +256,19 @@ docker restart brain-kb-mcp
 
 | 工具 | 定位 | 机制 |
 | --- | --- | --- |
-| `search_wqb_official_guidelines(query, top_k=15)` | 最高优先级：官方红线 / 参数准则 | 先按 `kind='official_doc'` 检索官方准则，再补管理员帖；官方块始终排在前面；返回注入当日日期 |
-| `search_wqb_forum_experience(query, top_k=10)` | 次高优先级：社区经验 | 候选池 `max(top_k*3,30)` 按帖子 ID 去重 → 前 7 篇核心命中 + 其余随机采样 → 按 ID 回读 `reference/forum` 完整原文（6000 字符上限） |
+| `search_wqb_official_guidelines(query, top_k=15)` | 最高优先级：官方红线 / 参数准则 | 先按 `kind='official_doc'` 检索官方准则，再补管理员帖；**配额制合并：官方 `ceil(2/3)`、管理员补足剩余，任一侧不足由另一侧回填**，官方块始终排在前面；返回注入当日日期 |
+| `search_wqb_forum_experience(query, top_k=10)` | 次高优先级：社区经验 | 候选池 `max(top_k*3,30)` 按帖子 ID 去重 → 前 `min(7, top_k)` 篇核心命中 + 其余按 **query 稳定种子**采样（`WQB_KB_FORUM_RANDOM=0` 关闭，改取排序靠前候选）→ 每篇**先出【检索片段】**（命中的 QA，必然相关）**再出【文章正文内容】**（`reference/forum` 原文，按 `WQB_KB_ORIGINAL_CHARS` 截断，默认 6000 字符） |
+
+> 四条不变量（改代码时勿破）：
+> 1. **官方块恒排管理员帖之前**，但管理员帖必须拿到保底席位——旧实现按 `kind` 稳定排序后 `[:top_k]` 截断，官方块填满名额导致管理员帖 100% 被切掉。
+> 2. **返回内容不得少于已检索到的内容**——论坛表 97.7% 的帖子在 `reference/` 下没有原文（见 8.1），反查失败必须回退到 chunk 里的 QA 片段。
+> 3. **`top_k` 必须被遵守**——核心命中数取 `min(7, top_k)`；旧实现 core 恒为 7，`top_k=3` 也会返回 7 篇。
+> 4. **命中片段排在原文之前**——原文 55.6% 超过 6000 字符会被截断（见 12.1），只给原文前缀等于赌"答案在前面"；片段是唯一保证与 query 相关的部分。
+>
+> `_hybrid` 的 hybrid→纯向量降级会写 stderr（`[wqb-kb]` 前缀）；容器里 `docker compose logs -f` 可见，不再是静默降级。
+>
+> 补充采样用 md5 前 8 字节做种子（不能用内置 `hash()`：str 哈希受 `PYTHONHASHSEED` 影响，进程重启即变），
+> 保证同一 query 结果稳定、可复现、可做 A/B。`WQB_KB_FORUM_RANDOM=0` 时改为取排序靠前的候选。
 
 ### 6.1 两种传输形态
 
@@ -371,6 +386,86 @@ python scripts/forum_kb/verify_mcp.py
 - 爬取入口 `scripts/forum_crawl/run_admin_crawl.py` 复用外部 skill `D:\code\Skills\wq_download_user_skills`；
   **该外部目录当前已不存在、仓库内无副本，入口暂不可运行**。要补抓这 339 篇或扩到全站，需先恢复 / 重写爬虫并配平台凭据，不在本知识库入库链路内。
 
+> 上面这几条是 **`reference/` 受控语料**的账（518 篇，全部入库 git）。
+> 检索索引实际覆盖 **11,395 篇**，多出来的部分来自 staging 插件快照，见 8.1。
+
+### 8.1 全量语料血缘：11,395 篇是怎么来的
+
+两条互不相交的链路，最终汇进同一个 LanceDB：
+
+```
+【论坛链路】staging（不入库，可重跑）
+  插件导出 WQP_CommunityState_<时间戳>.json        ← 唯一真源头，见 8.2
+    └─ import_webdatascope.py ─▶ staging/forum_import/posts/regular/*.md   11,131 篇
+         └─ ingest_forum.py（LLM 原子化，需网关）─▶ data/forum_kb/qa/*.qa.md
+              └─ build_index.py --only forum ─▶ 表 wqb_forum_experiences
+
+【官方链路】reference / docs（入库，git clone 即有）
+  docs/official_guides/*.md（12 篇）
+  reference/forum/admin_posts/**/*.md（254 篇）
+  staging/forum_import/articles/*.md（468 篇，经 --extra-dir 按官方文档切块）
+    └─ ingest_official.py（纯离线切块）─▶ data/forum_kb/official/chunks.jsonl
+         └─ build_index.py --only official ─▶ 表 wqb_official_guides
+```
+
+对账（实测）：
+
+| 口径 | 数量 | 说明 |
+| --- | --- | --- |
+| QA 文件总数 | 11,395 篇 | `ls data/forum_kb/qa \| wc -l` |
+| = staging 帖子 + top100 榜单 | 11,131 + 264 | 两者相加恰好等于总数 |
+| QA 原子对 | 118,736 对 | 均 10.4 / 篇，中位 10，上限 30 |
+| 官方切块 | 2,529 块 | `official_doc` 784 + `admin_post` 1,745 |
+| **可反查原文的帖子** | **264 篇（2.32%）** | `find_original_md` 只扫 `reference/forum` 两个目录 |
+
+`264 / 11,395 = 2.32%`，抽样 300 条实测命中 7 条（2.3%），与推导一致。
+**即论坛表里 97.7% 的帖子在 `reference/` 下没有原文**，只有 `qa/*.qa.md` 里的原子对。
+这些帖子由 `search_wqb_forum_experience` 的 QA 片段兜底返回（见第 6 节不变量 2），
+不会退化成只剩标题。
+
+> 批次来源：`20261201` 快照落盘 10,905 篇（实测见
+> [`scripts/forum_crawl/README.md` §2.1](../forum_crawl/README.md)），`20261203` 快照增量补齐至 11,131 篇。
+
+### 8.2 换设备从零重建：哪些要自带、哪些能重跑
+
+`data/` 与 `staging/forum_import/{posts,articles,raw}` 全部被 gitignore。
+下表按"新设备上要做什么"排，**从上到下依次是丢失代价从高到低**：
+
+| 内容 | 位置 | 在 git | 换设备怎么恢复 |
+| --- | --- | --- | --- |
+| 原始 JSON 快照 | `staging/forum_import/raw/*.json` | ❌ | **必须自带**：插件重新导出，或从旧机器拷。**丢了整条论坛链路都重建不出来** |
+| 帖子 Markdown | `staging/forum_import/posts/regular/` | ❌ | `import_webdatascope.py` 重跑（依赖上一行） |
+| QA 原子化 | `data/forum_kb/qa/` | ❌ | `ingest_forum.py` 重跑（依赖上一行 + LLM 网关） |
+| 向量索引 | `data/forum_kb/lancedb_data/` | ❌ | `build_index.py` 重跑（依赖上两行） |
+| 本地嵌入模型 | `data/forum_kb/model/` | ❌ | 首次建库自动下载（HF 镜像），无需自带 |
+| 官方准则 / 管理员帖 / 榜单 | `docs/official_guides/`、`reference/forum/` | ✅ | `git clone` 即有 |
+
+**结论：备份的第一优先级是 `staging/forum_import/raw/` 这一个目录，不是 `data/`。**
+`data/` 里的一切都能从它重算；它本身没有上游可退。
+
+新设备完整顺序（每步都可单独重跑，幂等）：
+
+```powershell
+# 0) 环境（见 1.1）+ 网关三值（见 1.2）
+conda activate brain-learn
+
+# 1) 把 raw/*.json 拷进来，渲染 Markdown（~11,131 篇）
+python scripts/forum_crawl/import_webdatascope.py --input staging/forum_import/raw/WQP_CommunityState_<时间戳>.json
+
+# 2) 官方层切块（离线，含 staging 帮助文章）
+python scripts/forum_kb/ingest_official.py --extra-dir staging/forum_import/articles
+
+# 3) 论坛 QA 原子化（需网关；断点续跑，先 --limit 3 试点）
+python scripts/forum_kb/ingest_forum.py --posts-dir staging/forum_import/posts/regular --workers 3 --retries 1 --timeout 180
+
+# 4) 建双表 + 起服务
+python scripts/forum_kb/build_index.py
+docker compose -f deploy/docker-compose.yml up -d --build
+python scripts/forum_kb/verify_mcp.py
+```
+
+> 多个快照按时间顺序逐个 `import_webdatascope.py` 即可，脚本默认按 id 去重，不加 `--force` 不会覆盖已有条目。
+
 ---
 
 ## 9. 排障速查
@@ -409,3 +504,60 @@ python -m pytest scripts/forum_kb/tests -q
 ```
 
 覆盖：切块（围栏 / 缩进代码保护、碎片合并）、QA 校验、批量计划、LLM openai 通道与配置校验、MCP 装配、AST 懒加载红线。测试独立运行，不依赖索引、网关或容器。
+
+---
+
+## 12. 检索质量评测（`eval_retrieval.py`）
+
+没有基线就无法判断改动是改善还是恶化。本脚本算 **帖级** Recall@k 与 MRR@10——
+粒度是 `post_id` 而不是 chunk，因为工具最终返回的是整篇原文/片段。
+
+```powershell
+# 1) 生成评测集（纯离线，从 qa/*.qa.md 抽样取首条 Q）
+python scripts/forum_kb/eval_retrieval.py --build --n 80
+
+# 2) 跑 verbatim 基线
+python scripts/forum_kb/eval_retrieval.py --verbose
+
+# 3) 用网关改写成真实提问版本（并发受网关限制，80 条约 13 分钟）
+python scripts/forum_kb/eval_retrieval.py --paraphrase --workers 4
+python scripts/forum_kb/eval_retrieval.py --set para --verbose
+```
+
+两套集的定位不同，不能混着看：
+
+| 集 | 来源 | 用途 |
+| --- | --- | --- |
+| `verbatim`（`eval_set.jsonl`） | 直接取 QA 块的 `Q:` 文本 | **上界基线**：query 与索引同源，只适合抓回归（索引/FTS 坏掉会立刻掉分） |
+| `paraphrase`（`eval_set_para.jsonl`） | 网关改写，保留术语、改变措辞 | **真实估计**：Agent 不会照抄原文，这套才反映改写鲁棒性 |
+
+产物都在 `data/forum_kb/`（gitignore），可随时重建。
+
+### 12.1 基线记录（2026-12-09）
+
+| 集 | 条数 | R@1 | R@3 | R@5 | R@10 | MRR@10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `verbatim` | 80 | 0.938 | 0.988 | 0.988 | **1.000** | 0.960 |
+| `paraphrase` | 78 | 0.923 | 0.949 | 0.974 | **0.974** | 0.940 |
+
+未进候选池 0 条；金标排到 30 名之后的 0 条。仅 2 条 paraphrase 落在第 17、18 名。
+
+**三条结论：**
+
+1. **混合检索对改写不敏感**：改写成真实提问后 R@10 只掉 2.6 个点，鲁棒性够用。
+2. **cross-encoder 精排不值得做**——帖级召回已饱和，精排最多修 2/78 条、MRR 抬 0.03，
+   代价是新增 ~2GB 模型、每查询数百毫秒、外加一个新的失败模式。**决定放弃精排。**
+3. **真正的瓶颈在「返回什么」，不在「找不找得到」**：有原文的 518 篇里
+   **55.6%（288 篇）超过 6000 字符**（中位 7295，P90 46408），会被 `MAX_ORIGINAL_CHARS`
+   截断；而旧实现返回的是整篇开头、把已检索到的 chunk 丢掉，命中的 QA 片段可能正好
+   落在被切掉的后半段。这是**静默失效**——帖子找对了，答案却没给出去。
+
+**已实施**：论坛工具改为「先【检索片段】、后【文章正文内容】」，原文预算可用
+`WQB_KB_ORIGINAL_CHARS` 调整（默认 6000）。实测 `top_k=5` 一次调用 9,298 字符，
+其中 5 段命中片段 + 1 段原文（仅金标帖有原文）。体积增量主要来自片段，
+单篇约 400~600 字符，可接受。
+
+> 注：曾计划测量「命中片段在原文中的字符位置分布」，但 QA 是 LLM 改写的，
+> 与原文之间没有偏移映射，该指标不可计算。改为用不变量约束（片段必先出）替代。
+
+> 改动检索链路后请重跑两套集并在此记录，形成可对比的历史。
