@@ -43,6 +43,8 @@ HUGE_BYTES = 300_000
 
 UNKNOWN_AUTHOR = "Unknown"
 UNKNOWN_DATE = "Unknown Date"
+# 主帖正文缺失但有有效评论时的正文占位（问答帖答案在评论里，保留并明确标注）。
+EMPTY_BODY_PLACEHOLDER = "（原帖正文缺失，以下为评论内容）"
 
 # Windows 文件非法字符；slug 另按任务契约只保留中英文 / 数字 / 空格 / -_[]【】。
 _ILLEGAL_FS_CHARS = re.compile(r'[\\/:*?"<>|]+')
@@ -424,7 +426,7 @@ def render_post_md(post: dict[str, Any], comments: list[dict[str, Any]]) -> str:
         "",
         "## 帖子正文",
         "",
-        body,
+        body or EMPTY_BODY_PLACEHOLDER,
         "",
         "---",
         "",
@@ -481,8 +483,8 @@ def scan_reference() -> tuple[dict[str, str], set[str]]:
       - admin_index: 管理员帖 id → 作者目录名（`admin_posts/<作者>/` 子目录）；
       - existing_ids: reference 中已存在的全部条目 id（top100 平铺 + admin 子目录递归）。
 
-    注意：`kb_common.find_original_md` 对 admin_posts 只做平铺 glob，扫不到作者子目录，
-    这里用 rglob 补齐，避免管理员旧帖在 staging 重复落盘。
+    注意：`kb_common.find_original_md` 现为目录索引缓存（admin 子目录走 rglob），
+    导入去重仍独立扫描磁盘，不依赖其进程内缓存，避免管理员旧帖在 staging 重复落盘。
     """
     admin_index: dict[str, str] = {}
     existing: set[str] = set()
@@ -610,7 +612,9 @@ def run_import(
                 )
 
             body = html_to_markdown(post.get("postContent"))
-            if not body:
+            # 正文缺失但评论有实质内容：不跳过（问答帖的答案在评论里，如 if_else/backfill 建议），
+            # render_post_md 会写占位说明；正文与评论都空才 skip。
+            if not body and not valid_comments:
                 result.skipped_empty.append({"kind": "post", "id": entry_id, "reason": "empty_body"})
                 continue
 

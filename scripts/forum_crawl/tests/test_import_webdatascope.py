@@ -3,7 +3,7 @@
 
 覆盖：字段映射容错、md 头部可被 kb_common.extract_meta 解析、文件名尾部 id
 可被 article_id_from_path 解析、HTML 清洗（代码块/链接/列表/空标签/图片）、
-空正文跳过、管理员分类、去重与 --force、dry-run 不落盘。
+空正文（且无评论）跳过、正文缺失但评论有内容保留、管理员分类、去重与 --force、dry-run 不落盘。
 """
 from __future__ import annotations
 
@@ -265,6 +265,25 @@ def test_empty_body_and_empty_comment_are_skipped(tmp_path: Path) -> None:
     assert any(s["kind"] == "comment" and s["post_id"] == "6666555544443333" for s in result.skipped_empty)
     # 空正文帖不落盘
     assert not list((tmp_path / "posts").rglob("*6666555544443333.md"))
+
+
+def test_empty_body_with_comments_is_kept(tmp_path: Path) -> None:
+    """回归：正文缺失但评论有实质内容时不跳过，写出 md 并标注原帖正文缺失。"""
+    state = _state()
+    state["byCommunity"]["c1"]["topics"]["p4"] = _post(
+        id="5555444433332222",
+        title="正文缺失但评论有答案",
+        postContent="",
+        comments={"c1": _comment(commentContent="<p>用 if_else() 和 backfill() 可以解决。</p>")},
+    )
+    result = imp.run_import(state, tmp_path, force=True)
+    empty_ids = {s["id"] for s in result.skipped_empty}
+    assert "5555444433332222" not in empty_ids, "正文空但评论有内容不得 skip"
+    hits = list((tmp_path / "posts").rglob("*5555444433332222.md"))
+    assert len(hits) == 1
+    text = hits[0].read_text(encoding="utf-8")
+    assert imp.EMPTY_BODY_PLACEHOLDER in text
+    assert "用 if_else() 和 backfill() 可以解决。" in text
 
 
 def test_admin_and_regular_buckets(tmp_path: Path) -> None:

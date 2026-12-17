@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
 """构建 WQB 本地知识库向量索引：BGE 嵌入 + LanceDB 混合检索（BM25 + 向量）。
 
+增量建库：表内每行带 content_hash（doc_id/post_id/kind/title/source/text 指纹），
+重建时对比旧表 hash，只对新增/变更行重新嵌入，未变行复用旧向量；已删除行从表中
+移除。旧表无 content_hash 列（升级迁移）或 --full 时退化为全量重建。
+
 用法:
   python scripts/forum_kb/ingest_official.py          # 先切块（官方层）
-  python scripts/forum_kb/build_index.py              # 双表重建 + 混合检索自检
+  python scripts/forum_kb/build_index.py              # 双表增量重建 + 混合检索自检
   python scripts/forum_kb/build_index.py --only forum # 只重建论坛经验表
+  python scripts/forum_kb/build_index.py --full       # 强制全量重嵌（忽略 content_hash）
 
 表：
   wqb_official_guides    ← docs/official_guides 切块 + 管理员原创帖切块
@@ -13,6 +18,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -87,7 +93,41 @@ def encode(model, texts: list[str], batch_size: int = 64):
     return vecs
 
 
-def build_table(db, name: str, rows: list[dict], model) -> int:
+def row_hash(r: dict) -> str:
+    """行内容指纹：覆盖写入表的所有业务字段，任一变化即视为变更行。"""
+    h = hashlib.sha256()
+    for k in ("doc_id", "post_id", "kind", "title", "source", "text"):
+        h.update(str(r.get(k, "")).encode("utf-8"))
+        h.update(b"\x1f")
+    return h.hexdigest()
+
+
+def load_existing_hashes(db, name: str) -> tuple[dict[str, str], bool]:
+    """读现有表的 doc_id → content_hash；返回 (hash_map, 是否有 content_hash 列)。
+
+    旧表（增量改造前建的）没有 content_hash 列 → has_hash_col=False，调用方
+    退化为全量重建完成一次性迁移。
+    """
+    if name not in db.list_tables():
+        return {}, False
+    table = db.open_table(name)
+    arrow = table.to_arrow()
+    cols = arrow.column_names
+    ids = arrow["doc_id"].to_pylist()
+    if "content_hash" not in cols:
+        return {}, False
+    return dict(zip(ids, arrow["content_hash"].to_pylist())), True
+
+
+def delete_rows(table, doc_ids: list[str], batch: int = 200) -> None:
+    """按 doc_id 批量删除；分批避免 SQL 字符串过长。"""
+    for i in range(0, len(doc_ids), batch):
+        chunk = doc_ids[i : i + batch]
+        quoted = ",".join("'" + str(x).replace("'", "''") + "'" for x in chunk)
+        table.delete(f"doc_id IN ({quoted})")
+
+
+def build_table(db, name: str, rows: list[dict], model, incremental: bool = True) -> int:
     import lancedb  # noqa: F401  (确保依赖存在)
 
     if not rows:
@@ -98,24 +138,67 @@ def build_table(db, name: str, rows: list[dict], model) -> int:
         else:
             log(f"[{name}] no rows, skip")
         return 0
-    vecs = encode(model, [r["text"] for r in rows])
+
+    new_by_id = {r["doc_id"]: r for r in rows}
+    new_hashes = {doc_id: row_hash(r) for doc_id, r in new_by_id.items()}
+
+    existing_hashes: dict[str, str] = {}
+    has_hash_col = False
+    if incremental and name in db.list_tables():
+        existing_hashes, has_hash_col = load_existing_hashes(db, name)
+
+    full_rebuild = not incremental or not has_hash_col
+    if full_rebuild:
+        changed = list(new_by_id.values())
+        removed: list[str] = []
+    else:
+        changed = [
+            r for doc_id, r in new_by_id.items()
+            if existing_hashes.get(doc_id) != new_hashes[doc_id]
+        ]
+        removed = [doc_id for doc_id in existing_hashes if doc_id not in new_by_id]
+        if not changed and not removed:
+            log(f"[{name}] up-to-date: {len(new_by_id)} rows, 0 changed (skip embed/rewrite)")
+            return len(new_by_id)
+
     payload = []
-    for r, v in zip(rows, vecs):
-        payload.append(
-            {
-                "doc_id": r["doc_id"],
-                "post_id": r.get("post_id", ""),
-                "kind": r.get("kind", ""),
-                "title": r.get("title", ""),
-                "source": r.get("source", ""),
-                "text": r["text"],
-                "vector": v.tolist(),
-            }
+    if changed:
+        vecs = encode(model, [r["text"] for r in changed])
+        for r, v in zip(changed, vecs):
+            payload.append(
+                {
+                    "doc_id": r["doc_id"],
+                    "post_id": r.get("post_id", ""),
+                    "kind": r.get("kind", ""),
+                    "title": r.get("title", ""),
+                    "source": r.get("source", ""),
+                    "text": r["text"],
+                    "content_hash": new_hashes[r["doc_id"]],
+                    "vector": v.tolist(),
+                }
+            )
+
+    if full_rebuild:
+        if name in db.list_tables():
+            db.drop_table(name)
+        table = db.create_table(name, payload)
+        reason = "full" if incremental else "forced"
+        log(f"[{name}] table rebuilt ({reason}): {table.count_rows()} rows, embedded {len(changed)}")
+    else:
+        table = db.open_table(name)
+        if removed:
+            delete_rows(table, removed)
+        if payload:
+            (
+                table.merge_insert("doc_id")
+                .when_matched_update_all()
+                .when_not_matched_insert_all()
+                .execute(payload)
+            )
+        log(
+            f"[{name}] incremental: embedded {len(changed)}, removed {len(removed)}, "
+            f"total {table.count_rows()} rows"
         )
-    if name in db.list_tables():
-        db.drop_table(name)
-    table = db.create_table(name, payload)
-    log(f"[{name}] table created: {table.count_rows()} rows")
     if not create_fts(table, name):
         log(f"[{name}] WARN FTS unavailable; hybrid falls back to vector-only")
     return table.count_rows()
@@ -182,6 +265,7 @@ def verify(model, official_rows: int, forum_rows: int) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=["all", "official", "forum"], default="all")
+    ap.add_argument("--full", action="store_true", help="强制全量重嵌（忽略 content_hash 增量）")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -193,9 +277,9 @@ def main(argv: list[str] | None = None) -> int:
 
     n_off = n_for = 0
     if a.only in ("all", "official"):
-        n_off = build_table(db, OFFICIAL_TABLE, load_official_rows(), model)
+        n_off = build_table(db, OFFICIAL_TABLE, load_official_rows(), model, incremental=not a.full)
     if a.only in ("all", "forum"):
-        n_for = build_table(db, FORUM_TABLE, load_qa_docs(), model)
+        n_for = build_table(db, FORUM_TABLE, load_qa_docs(), model, incremental=not a.full)
 
     meta = {
         "built_at": time.strftime("%Y-%m-%dT%H:%M:%S"),

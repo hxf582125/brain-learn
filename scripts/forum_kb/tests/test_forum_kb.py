@@ -300,20 +300,21 @@ class _FakeModel:
 
 def _reset_server_state() -> None:
     server._db_tables = None
-    server._model_instance = None
+    server._tables_sig = None
+    kb._embedding_model = None
     server._original_md_cache.clear()
 
 
 def test_server_import_is_lazy() -> None:
     assert hasattr(server, "mcp")
-    assert server._db_tables is None and server._model_instance is None
+    assert server._db_tables is None and kb._embedding_model is None
     if not server.PLATFORM_PRELOAD:
         # Linux/macOS 走纯懒加载：进程启动不碰 torch/BGE
         assert "torch" not in sys.modules, "MCP 进程启动时严禁导入 torch"
         assert "sentence_transformers" not in sys.modules, "MCP 进程启动时严禁加载 BGE"
     else:
         # Windows 受 DLL 加载死锁限制，只在事件循环前预导入库，模型权重仍懒加载
-        assert server._model_instance is None
+        assert kb._embedding_model is None
 
 
 def test_official_tool_puts_official_docs_first(monkeypatch) -> None:
@@ -417,6 +418,244 @@ def test_forum_tool_falls_back_to_chunk_text(monkeypatch) -> None:
     assert "答案一。" in out and "问题二？" in out
     assert "【文章正文内容】" not in out, "该帖无原文，不应出现正文段"
     assert "（未找到原始 Markdown，仅返回检索片段）" not in out
+
+
+# ------------------------------------------------------------------ 原文反查（staging 补齐）
+def _write_post(path: Path, title: str = "标题") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# {title}\n\n**作者**: X\n得票: 1\n\n正文内容。", encoding="utf-8")
+
+
+def _patch_original_dirs(monkeypatch, tmp_path) -> tuple[Path, Path, Path]:
+    ref = tmp_path / "top100"
+    admin = tmp_path / "admin"
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(kb, "TOP100_DIR", ref)
+    monkeypatch.setattr(kb, "ADMIN_DIR", admin)
+    monkeypatch.setattr(kb, "STAGING_POSTS_DIR", staging)
+    return ref, admin, staging
+
+
+def test_find_original_md_covers_staging(monkeypatch, tmp_path) -> None:
+    """回归：原文反查必须覆盖 staging 快照（旧实现只扫 reference，11k+ 篇反查失败）。"""
+    ref, _admin, staging = _patch_original_dirs(monkeypatch, tmp_path)
+    _write_post(ref / "R001_X_11111111111111.md", "榜单帖")
+    _write_post(staging / "普通帖_22222222222222.md", "快照帖")
+
+    assert kb.find_original_md("22222222222222") == staging / "普通帖_22222222222222.md"
+    assert kb.find_original_md("11111111111111") == ref / "R001_X_11111111111111.md"
+    assert kb.find_original_md("33333333333333") is None
+
+
+def test_find_original_md_reference_wins_and_picks_up_new_files(monkeypatch, tmp_path) -> None:
+    """同 ID 同时存在时 reference 优先；目录新增文件后索引自动重建可见。"""
+    ref, _admin, staging = _patch_original_dirs(monkeypatch, tmp_path)
+    _write_post(ref / "R001_X_44444444444444.md", "榜单帖")
+    _write_post(staging / "普通帖_44444444444444.md", "快照帖")
+
+    hit = kb.find_original_md("44444444444444")
+    assert hit == ref / "R001_X_44444444444444.md", "reference 优先于 staging"
+
+    _write_post(staging / "新增帖_55555555555555.md", "新增")
+    assert kb.find_original_md("55555555555555") == staging / "新增帖_55555555555555.md", \
+        "目录新增文件后必须能反查到（索引按目录签名失效）"
+
+
+def test_forum_tool_reads_staging_original(monkeypatch, tmp_path) -> None:
+    """端到端回归：staging 帖子必须返回【文章正文内容】，不再退化成只有 QA 片段。"""
+    _reset_server_state()
+    _ref, _admin, staging = _patch_original_dirs(monkeypatch, tmp_path)
+    pid = "66666666666666"
+    _write_post(staging / f"快照帖_{pid}.md", "快照帖标题")
+    rows = [{
+        "doc_id": f"post:{pid}", "post_id": pid, "kind": "forum_qa",
+        "text": f"posts/{pid} 标题:快照帖标题 作者:X 点赞:1\n\nQ: 问题？\nA: 答案。",
+    }]
+    server._db_tables = {"official": _FakeTable([]), "forum": _FakeTable(rows)}
+    monkeypatch.setattr(server, "get_embedding_model", lambda: _FakeModel())
+
+    out = server.search_wqb_forum_experience("问题", top_k=3)
+    assert "【检索片段" in out and "【文章正文内容】" in out
+    assert "正文内容。" in out
+    assert out.index("【检索片段") < out.index("【文章正文内容】"), "命中片段必须排在原文之前"
+
+
+# ------------------------------------------------------------------ 共享 BGE 单例（QA + 模板）
+def _ensure_scripts_on_path() -> None:
+    scripts_dir = str(FORUM_KB_DIR.parent)  # scripts/
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+
+
+def test_shared_bge_singleton_between_forum_and_templates(monkeypatch) -> None:
+    """回归：同进程 QA 检索与模板检索必须共用 kb_common 的进程级 BGE 单例。"""
+    _ensure_scripts_on_path()
+    from template_kb import embedding as tpl_embedding
+
+    _reset_server_state()
+    sentinel = object()
+    monkeypatch.setattr(kb, "_embedding_model", sentinel)
+    try:
+        assert server.get_embedding_model() is sentinel
+        assert tpl_embedding.get_model() is sentinel
+    finally:
+        monkeypatch.setattr(kb, "_embedding_model", None)
+
+
+def test_template_kb_model_constants_align_with_kb_common() -> None:
+    """回归：模板库模型/指令常量与 QA 库单一真源一致（re-export，防副本漂移）。"""
+    _ensure_scripts_on_path()
+    from template_kb import kb as tpl_kb
+
+    assert tpl_kb.MODEL_NAME == kb.MODEL_NAME
+    assert tpl_kb.MODEL_DIR == kb.MODEL_DIR
+    assert tpl_kb.QUERY_INSTRUCTION == kb.QUERY_INSTRUCTION
+    assert tpl_kb.resolve_model_path() == kb.resolve_model_path()
+
+
+# ------------------------------------------------------------------ 增量建库（content_hash）
+class _CountingModel:
+    """记录 encode 过的文本、返回固定维度向量，不加载 torch。"""
+
+    def __init__(self) -> None:
+        self.encoded: list[str] = []
+
+    def encode(self, texts, **_kwargs):
+        import numpy as np
+
+        self.encoded.extend(texts)
+        return np.ones((len(texts), 4), dtype="float32")
+
+
+def _index_rows() -> list[dict]:
+    return [
+        {"doc_id": "d1", "post_id": "1", "kind": "forum_qa", "title": "t1", "source": "s1", "text": "alpha"},
+        {"doc_id": "d2", "post_id": "2", "kind": "forum_qa", "title": "t2", "source": "s2", "text": "beta"},
+        {"doc_id": "d3", "post_id": "3", "kind": "forum_qa", "title": "t3", "source": "s3", "text": "gamma"},
+    ]
+
+
+def test_build_index_incremental_only_embeds_changed_rows(tmp_path) -> None:
+    """增量建库：未变行复用旧向量，只重嵌新增/变更行，删除行同步移除。"""
+    import lancedb
+
+    import build_index
+
+    db = lancedb.connect(str(tmp_path))
+    model = _CountingModel()
+    rows = _index_rows()
+
+    assert build_index.build_table(db, "tbl", rows, model) == 3
+    assert model.encoded == ["alpha", "beta", "gamma"], "首次必须全量嵌入"
+
+    # 无变化：零嵌入、零重写
+    model.encoded.clear()
+    assert build_index.build_table(db, "tbl", rows, model) == 3
+    assert model.encoded == [], "无变化重建不得重嵌"
+
+    # 改一行：只重嵌这一行
+    changed = [dict(r) for r in rows]
+    changed[1]["text"] = "beta v2"
+    model.encoded.clear()
+    assert build_index.build_table(db, "tbl", changed, model) == 3
+    assert model.encoded == ["beta v2"], "只应重嵌变更行"
+
+    # 删一行 + 加一行：只嵌新增行
+    shrunk = [dict(r) for r in changed[:2]]
+    shrunk.append(
+        {"doc_id": "d4", "post_id": "4", "kind": "forum_qa", "title": "t4", "source": "s4", "text": "delta"}
+    )
+    model.encoded.clear()
+    assert build_index.build_table(db, "tbl", shrunk, model) == 3
+    assert model.encoded == ["delta"], "只应重嵌新增行"
+    table = db.open_table("tbl")
+    arrow = table.to_arrow()
+    assert "content_hash" in arrow.column_names
+    assert {r["doc_id"] for r in arrow.to_pylist()} == {"d1", "d2", "d4"}
+
+    # --full：强制全量重嵌
+    model.encoded.clear()
+    assert build_index.build_table(db, "tbl", shrunk, model, incremental=False) == 3
+    assert model.encoded == ["alpha", "beta v2", "delta"]
+
+
+def test_build_index_migrates_legacy_table_without_content_hash(tmp_path) -> None:
+    """旧表没有 content_hash 列（增量改造前建的）：一次性全量重嵌完成迁移。"""
+    import lancedb
+
+    import build_index
+
+    db = lancedb.connect(str(tmp_path / "legacy"))
+    legacy_row = {"doc_id": "x1", "post_id": "1", "kind": "forum_qa", "title": "t", "source": "s", "text": "old"}
+    db.create_table("tbl", [{**legacy_row, "vector": [0.1, 0.1, 0.1, 0.1]}])
+    model = _CountingModel()
+
+    assert build_index.build_table(db, "tbl", [legacy_row], model) == 1
+    assert model.encoded == ["old"], "旧表缺 content_hash 列时须全量重嵌迁移"
+    assert "content_hash" in db.open_table("tbl").to_arrow().column_names
+
+
+# ------------------------------------------------------------------ 表缓存自动失效（index_meta 签名）
+class _FakeLanceDB:
+    """最小 fake lancedb：记录 connect / open_table 次数，验证 get_tables 重载行为。"""
+
+    def __init__(self) -> None:
+        self.connects = 0
+        self.opened: list[str] = []
+
+    def connect(self, _path):
+        self.connects += 1
+        return self
+
+    def list_tables(self):
+        return [server.OFFICIAL_TABLE]
+
+    def open_table(self, name):
+        self.opened.append(name)
+        return {"name": name, "opened_at": self.connects}
+
+
+def test_get_tables_reloads_when_index_meta_changes(monkeypatch, tmp_path) -> None:
+    """表缓存自动失效：index_meta.json 的 built_at 变化后 get_tables 自动重载。"""
+    _reset_server_state()
+    fake = _FakeLanceDB()
+    monkeypatch.setitem(sys.modules, "lancedb", fake)
+    monkeypatch.setattr(server, "DB_DIR", tmp_path)
+    monkeypatch.setattr(server, "DB_PATH", str(tmp_path))
+    meta = tmp_path / "index_meta.json"
+    meta.write_text(json.dumps({"built_at": "2026-12-17T10:00:00"}), encoding="utf-8")
+
+    t1 = server.get_tables()
+    assert fake.connects == 1
+    assert server.get_tables() is t1, "meta 未变时必须复用缓存"
+    assert fake.connects == 1
+
+    # build_index 重写 meta（built_at 变化）→ 下次调用自动重载
+    meta.write_text(json.dumps({"built_at": "2026-12-17T10:05:00"}), encoding="utf-8")
+    t2 = server.get_tables()
+    assert t2 is not t1, "built_at 变化后必须重载表"
+    assert fake.connects == 2
+    assert server.get_tables() is t2
+
+
+def test_get_tables_reloads_when_meta_first_appears(monkeypatch, tmp_path) -> None:
+    """先起服务、后建索引：meta 从缺失到出现也必须触发重载。"""
+    _reset_server_state()
+    fake = _FakeLanceDB()
+    monkeypatch.setitem(sys.modules, "lancedb", fake)
+    monkeypatch.setattr(server, "DB_DIR", tmp_path)
+    monkeypatch.setattr(server, "DB_PATH", str(tmp_path))
+
+    t1 = server.get_tables()
+    assert fake.connects == 1
+    assert server.get_tables() is t1
+
+    (tmp_path / "index_meta.json").write_text(
+        json.dumps({"built_at": "2026-12-17T10:00:00"}), encoding="utf-8"
+    )
+    t2 = server.get_tables()
+    assert t2 is not t1, "meta 首次出现后必须重载"
+    assert fake.connects == 2
 
 
 def _mk_forum_rows(n: int) -> list[dict]:

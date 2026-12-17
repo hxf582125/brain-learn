@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover
     from texts import matches_filter
 
 _table = None
+_table_sig = None
 
 # 纯结构化筛选全表拉取上限（目录增长后的内存保护）
 FULL_SCAN_CAP = 5000
@@ -27,6 +28,21 @@ FULL_SCAN_CAP = 5000
 def _log(msg: str) -> None:
     """诊断日志：只写 stderr。MCP stdio/HTTP 下 stdout 归协议，写入即污染。"""
     print(f"[template_kb] {msg}", file=sys.stderr, flush=True)
+
+
+def _meta_sig():
+    """模板索引版本签名：index_meta.json 的 built_at + 文件 mtime_ns。
+
+    template_kb/build_index.py 每次建表都会重写 index_meta.json；签名变化即重载表。
+    文件缺失返回哨兵（先起服务、后建索引时首次出现也能触发重载）。
+    """
+    meta = TEMPLATE_DB_DIR / "index_meta.json"
+    try:
+        st = meta.stat()
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        return (data.get("built_at"), st.st_mtime_ns)
+    except Exception:  # noqa: BLE001 - 缺失 / 损坏都按无 meta 处理
+        return ("missing",)
 
 
 def _open_table():
@@ -38,15 +54,18 @@ def _open_table():
     - 失败**不落负缓存**：旧实现 ``_table = False`` 会把一次瞬时故障（表未建/目录未挂载/
       索引重建间隙）永久固化成进程期 0 召回，且无任何日志。改为每次返回 None 让下次
       调用重连自愈。
+    - 模板表重建（build_index.py 重写 index_meta.json）后按签名自动重载，无需重启容器。
     """
-    global _table
-    if _table is None:
+    global _table, _table_sig
+    sig = _meta_sig()
+    if _table is None or (_table_sig is not None and sig != _table_sig):
         import lancedb
 
         db = lancedb.connect(str(TEMPLATE_DB_DIR))
         names = set(db.list_tables())
         if TEMPLATE_TABLE in names:
             _table = db.open_table(TEMPLATE_TABLE)
+            _table_sig = sig
         else:
             _log(f"模板表 {TEMPLATE_TABLE} 不存在于 {TEMPLATE_DB_DIR}（现有表: {sorted(names)}），本次返回空")
             return None

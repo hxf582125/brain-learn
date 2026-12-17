@@ -3,7 +3,7 @@
 
 输入 `catalog_classified.jsonl`（Stage3a 分类干净池），输出独立 DB 目录
 `data/forum_kb/templates/lancedb_data/`，表 `wqb_template_catalog`。
-不回测、不提交；表重建后需重启 MCP 服务清表缓存（沿用 QA 库既有坑）。
+不回测、不提交；表重建后重写 index_meta.json，server 端按签名自动重载（无需重启）。
 
 用法:
   python scripts/template_kb/build_index.py            # 建表 + 冒烟自检

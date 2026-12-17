@@ -1,34 +1,29 @@
 # -*- coding: utf-8 -*-
-"""Stage3b · BGE 嵌入懒加载与编码（复用 QA 本地权重，纯离线）。"""
+"""Stage3b · BGE 嵌入懒加载与编码（复用 QA 本地权重与进程级单例，纯离线）。
+
+模型实例的唯一真源在 forum_kb.kb_common.get_embedding_model()；本模块只做
+入口转发，保证同一进程内 QA 检索与模板检索共用同一份模型（不各持一份）。
+"""
 from __future__ import annotations
 
-import os
-import warnings
 from typing import TYPE_CHECKING
 
 try:
-    from .kb import QUERY_INSTRUCTION, resolve_model_path
+    from .kb import QUERY_INSTRUCTION, load_kb_common
 except ImportError:  # pragma: no cover
-    from kb import QUERY_INSTRUCTION, resolve_model_path
+    from kb import QUERY_INSTRUCTION, load_kb_common
 
 if TYPE_CHECKING:  # pragma: no cover
     from sentence_transformers import SentenceTransformer
 
-_model_instance: "SentenceTransformer | None" = None
-
 
 def get_model() -> "SentenceTransformer":
-    """延迟加载 PyTorch 与 BGE 模型；首次调用才导入重型库。"""
-    global _model_instance
-    if _model_instance is None:
-        os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
-        os.environ.setdefault("HF_HUB_OFFLINE", "1")
-        warnings.filterwarnings("ignore")
-        from sentence_transformers import SentenceTransformer
+    """延迟加载 BGE 模型：复用 kb_common 的进程级单例（首次调用才导入重型库）。
 
-        _model_instance = SentenceTransformer(resolve_model_path())
-    return _model_instance
+    load_kb_common() 负责路径引导与模块名归一（兼容 CLI 直跑与 MCP 进程内
+    复用两种入口），避免同一文件被加载成两个模块对象、各持一份模型。
+    """
+    return load_kb_common().get_embedding_model()
 
 
 def encode_texts(model, texts: list[str], batch_size: int = 64):

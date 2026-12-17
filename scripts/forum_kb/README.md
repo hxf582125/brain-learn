@@ -85,8 +85,8 @@ WQB_KB_LLM_MODEL=deepseek-v4.1-flash
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 官方切块 | `ingest_official.py` | `docs/official_guides`、`admin_posts` 的 md | `chunks.jsonl` | 环境已装；**不需** `.env`/网关/平台凭据 | → 第 4 步 `build_index --only official` |
 | 2 | 论坛 QA 原子化 | `ingest_forum.py` / `atomize.py` | `top100_2026Q4` 的 md + `.env` 网关 | `qa/*.qa.md`、`ingest_state.json` | 环境已装 + `.env` 三值 + 网关在线 | → 第 4 步 `build_index --only forum` |
-| 3 | 建向量库 | `build_index.py [--only …]` | `chunks.jsonl`、`qa/*.qa.md`、本地模型 | LanceDB 双表 | **对应上游产物已生成**；唯一写库步骤 | → 第 5 步重启容器清缓存 |
-| 4 | 重启容器 | `docker restart brain-kb-mcp` | — | 清空进程内表缓存 | 第 3 步已跑 | 检索端才能看到新表 |
+| 3 | 建向量库 | `build_index.py [--only …] [--full]` | `chunks.jsonl`、`qa/*.qa.md`、本地模型 | LanceDB 双表（增量：只重嵌变更行） | **对应上游产物已生成**；唯一写库步骤 | 检索端按 `index_meta.json` 自动重载（见 5.1） |
+| 4 | 重启容器（可选） | `docker restart brain-kb-mcp` | — | 清空进程内表缓存 | 仅**改 `server.py` 代码**后需要；表更新已自动检测 | 代码变更才需重启 |
 | 5 | 验收 | `verify_mcp.py` | 本地 LanceDB 表 | 验收结果 | 表已建；stdio 形态不需要容器 | 排查 / 确认命中 |
 | 6 | 常驻服务 | `docker compose … up -d --build` | 本地 `data/` 索引 | `localhost:8877/mcp` | **索引已在本地建好** | 客户端 HTTP 接入 |
 
@@ -144,11 +144,10 @@ python scripts/forum_kb/ingest_official.py --extra-dir staging/forum_import/arti
 - 运行结束打印各来源块数与总 rows；以实际输出为准。
 
 > **⚠️ 下游衔接（缺一不可）**：本步骤只写 `chunks.jsonl`，**不会自动建向量表**。
-> 切块完成后必须接第 5 节建官方表，再重启容器：
+> 切块完成后必须接第 5 节建官方表（增量更新，server 自动重载，无需重启）：
 >
 > ```powershell
 > python scripts/forum_kb/build_index.py --only official
-> docker restart brain-kb-mcp
 > ```
 
 ---
@@ -200,11 +199,10 @@ python scripts/forum_kb/ingest_forum.py --workers 3 --retries 1 --timeout 180
 > 本机曾被长任务压崩过：放量前务必先跑 `--limit 3` 试点，观察内存与单篇耗时，不要一上来全量高并发。
 
 > **⚠️ 下游衔接（缺一不可）**：`ingest_forum.py` / `atomize.py` 只落盘 QA 文本，**不会自动建向量表**。
-> QA 生成后必须接第 5 节建论坛表，再重启容器，否则检索端查不到：
+> QA 生成后必须接第 5 节建论坛表（增量更新，server 自动重载，无需重启），否则检索端查不到：
 >
 > ```powershell
 > python scripts/forum_kb/build_index.py --only forum
-> docker restart brain-kb-mcp
 > ```
 
 ---
@@ -214,39 +212,41 @@ python scripts/forum_kb/ingest_forum.py --workers 3 --retries 1 --timeout 180
 **这是唯一写 LanceDB 的步骤**；它读上游产物，不重新切块、不调 LLM 生成 QA。
 
 ```powershell
-# 全量：官方表 + 论坛表一起重建，并跑混合检索自检
+# 增量：官方表 + 论坛表一起更新（只重嵌变更行），并跑混合检索自检
 python scripts/forum_kb/build_index.py
 
-# 只重建官方表（对应 chunks.jsonl 有更新后）
+# 只更新官方表（对应 chunks.jsonl 有更新后）
 python scripts/forum_kb/build_index.py --only official
 
-# 只重建论坛表（对应 qa/*.qa.md 有新增/更新后）
+# 只更新论坛表（对应 qa/*.qa.md 有新增/更新后）
 python scripts/forum_kb/build_index.py --only forum
+
+# 强制全量重嵌（忽略 content_hash 增量）
+python scripts/forum_kb/build_index.py --full
 ```
 
 - **输入**：`chunks.jsonl`（官方表）、`qa/*.qa.md`（论坛表）、本地 BGE 模型。
 - **产出**：`data/forum_kb/lancedb_data/` 下 `wqb_official_guides` / `wqb_forum_experiences` 两表。
-- **`--only` 语义**：`official` 只重建官方表、不动论坛表；`forum` 反之；不带参数双表全量重建。
+- **`--only` 语义**：`official` 只更新官方表、不动论坛表；`forum` 反之；不带参数双表更新。
+- **增量语义**：表内每行带 `content_hash`（`doc_id/post_id/kind/title/source/text` 指纹）。重建时对比旧表 hash：
+  未变行复用旧向量（不重嵌）、新增/变更行只重嵌该行、上游已消失的行从表中删除（`merge_insert` + `delete`），最后重建 FTS 索引。
+  无变化时直接跳过（0 嵌入）。旧表没有 `content_hash` 列（增量改造前建的）或显式 `--full` 时退化为全量重建，完成一次性迁移。
 - 嵌入：`BAAI/bge-small-zh-v1.5`（512 维，CPU；首次经 `HF_ENDPOINT=https://hf-mirror.com` 下载权重并固化到本地模型目录，之后纯离线）。
-- 字段：`doc_id/post_id/kind/title/source/text/vector`。
+- 字段：`doc_id/post_id/kind/title/source/text/content_hash/vector`。
 - 无数据的表会 drop 陈旧表，避免旧索引被误召回。
 
 > **前置提醒**：若某张表的上游产物还没生成（没跑 `ingest_official` / `ingest_forum`），
 > 对应表会是空表或被清掉；先补上游切块 / 原子化，再重建该表。
 
-### 5.1 建库后必须重启容器（表缓存坑）
+### 5.1 表缓存自动失效（index_meta 签名）
 
-`server.py` 进程内有表缓存：**本地重建、清空或删过表之后，必须重启容器**，否则旧缓存会让表误报“不存在”。
+`server.py` 的 `get_tables()` 缓存表句柄，但会按 `index_meta.json` 的签名（`built_at` + 文件 mtime_ns）检测变化：
+**本地重建 / 增量更新索引后，下次工具调用自动重载新表，无需重启容器**。文件缺失时按哨兵处理——
+先起服务、后建索引（meta 从无到有）也能触发重载。
 
-```powershell
-docker restart brain-kb-mcp
-```
-
-> **改 `server.py` 也必须重启容器**：容器里的 Python 进程在启动时就把模块导入内存了，
+> **改 `server.py` 代码仍须重启容器**：容器里的 Python 进程在启动时就把模块导入内存了，
 > 不会热加载磁盘上的新文件——`docker ps` 显示 `Up 6 days` 就意味着它跑的是 6 天前的代码。
-> 表数据重建同理：不重启则新表不会被加载。
->
-> 走 stdio 形态（本地 IDE 直接拉起 `python server.py`）不需要手动重启，每次会话都是新进程。
+> 走 stdio 形态（本地 IDE 直接拉起 `python server.py`）每次会话都是新进程，不受影响。
 
 ---
 
@@ -257,11 +257,11 @@ docker restart brain-kb-mcp
 | 工具 | 定位 | 机制 |
 | --- | --- | --- |
 | `search_wqb_official_guidelines(query, top_k=15)` | 最高优先级：官方红线 / 参数准则 | 先按 `kind='official_doc'` 检索官方准则，再补管理员帖；**配额制合并：官方 `ceil(2/3)`、管理员补足剩余，任一侧不足由另一侧回填**，官方块始终排在前面；返回注入当日日期 |
-| `search_wqb_forum_experience(query, top_k=10)` | 次高优先级：社区经验 | 候选池 `max(top_k*3,30)` 按帖子 ID 去重 → 前 `min(7, top_k)` 篇核心命中 + 其余按 **query 稳定种子**采样（`WQB_KB_FORUM_RANDOM=0` 关闭，改取排序靠前候选）→ 每篇**先出【检索片段】**（命中的 QA，必然相关）**再出【文章正文内容】**（`reference/forum` 原文，按 `WQB_KB_ORIGINAL_CHARS` 截断，默认 6000 字符） |
+| `search_wqb_forum_experience(query, top_k=10)` | 次高优先级：社区经验 | 候选池 `max(top_k*3,30)` 按帖子 ID 去重 → 前 `min(7, top_k)` 篇核心命中 + 其余按 **query 稳定种子**采样（`WQB_KB_FORUM_RANDOM=0` 关闭，改取排序靠前候选）→ 每篇**先出【检索片段】**（命中的 QA，必然相关）**再出【文章正文内容】**（`reference/forum` 或 staging 快照原文，按 `WQB_KB_ORIGINAL_CHARS` 截断，默认 6000 字符） |
 
 > 四条不变量（改代码时勿破）：
 > 1. **官方块恒排管理员帖之前**，但管理员帖必须拿到保底席位——旧实现按 `kind` 稳定排序后 `[:top_k]` 截断，官方块填满名额导致管理员帖 100% 被切掉。
-> 2. **返回内容不得少于已检索到的内容**——论坛表 97.7% 的帖子在 `reference/` 下没有原文（见 8.1），反查失败必须回退到 chunk 里的 QA 片段。
+> 2. **返回内容不得少于已检索到的内容**——`find_original_md` 按目录索引同时扫 `reference/forum` 与 `staging/forum_import/posts/regular`（全量 11,409 篇原文均可反查，见 8.1）；原文确实缺失（如 staging 未渲染）时必须回退到 chunk 里的 QA 片段。
 > 3. **`top_k` 必须被遵守**——核心命中数取 `min(7, top_k)`；旧实现 core 恒为 7，`top_k=3` 也会返回 7 篇。
 > 4. **命中片段排在原文之前**——原文 55.6% 超过 6000 字符会被截断（见 12.1），只给原文前缀等于赌"答案在前面"；片段是唯一保证与 query 相关的部分。
 >
@@ -327,17 +327,17 @@ python scripts/forum_kb/verify_mcp.py
 
 ## 7. 增量补充知识库（按语料来源对号入座）
 
-每一行都是完整闭环：**上游产物 → 建对应表 → 重启容器**，顺序不可颠倒。
+每一行都是完整闭环：**上游产物 → 建对应表**（`build_index.py` 增量更新后 server 按 `index_meta.json` 自动重载，无需重启容器）。
 
 | 新增 / 更新了什么 | 依次执行 |
 | --- | --- |
-| 新官方指南 md（`docs/official_guides/`） | 放 md → `ingest_official.py` → `build_index.py --only official` → `docker restart brain-kb-mcp` |
-| 新管理员帖 md（`reference/forum/admin_posts/`） | 放 md → `ingest_official.py` → `build_index.py --only official` → `docker restart brain-kb-mcp` |
-| 新论坛精华帖 md（`reference/forum/top100_2026Q4/`） | 放 md → `ingest_forum.py`（LLM 原子化）→ `build_index.py --only forum` → `docker restart brain-kb-mcp` |
+| 新官方指南 md（`docs/official_guides/`） | 放 md → `ingest_official.py` → `build_index.py --only official` |
+| 新管理员帖 md（`reference/forum/admin_posts/`） | 放 md → `ingest_official.py` → `build_index.py --only official` |
+| 新论坛精华帖 md（`reference/forum/top100_2026Q4/`） | 放 md → `ingest_forum.py`（LLM 原子化）→ `build_index.py --only forum` |
 | WebDataScope 导出快照（`staging/forum_import/`） | 见 7.1：文章离线切块 + 帖子 QA 原子化，两条上游都跑完再统一建库 |
-| 官方 + 论坛都有更新 | `ingest_official.py` → `ingest_forum.py` → `build_index.py`（全量）→ `docker restart brain-kb-mcp` |
+| 官方 + 论坛都有更新 | `ingest_official.py` → `ingest_forum.py` → `build_index.py`（双表增量） |
 
-> 只补了论坛 QA 就不要重建官方表（用 `--only forum`），反之亦然；全量 `build_index.py` 会双表一起重建，耗时更长。
+> 只补了论坛 QA 就不要更新官方表（用 `--only forum`），反之亦然；增量建库只重嵌变更行，未变行复用旧向量，无变化时零嵌入直接跳过。
 
 ### 7.1 WebDataScope 导出快照入库（staging，不手工搬目录）
 
@@ -353,11 +353,10 @@ python scripts/forum_kb/ingest_official.py --extra-dir staging/forum_import/arti
 #    放量前可先加 --limit 3 --workers 2 试点，看 QA 格式、单篇耗时与内存
 python scripts/forum_kb/ingest_forum.py --posts-dir staging/forum_import/posts/regular --workers 3 --retries 1 --timeout 180
 
-# 3) 双表一次全量重建
+# 3) 双表增量更新（只重嵌变更行）
 python scripts/forum_kb/build_index.py
 
-# 4) 重启容器清表缓存 + 端到端验收
-docker restart brain-kb-mcp
+# 4) 端到端验收（表更新已自动重载，无需重启容器；改过 server.py 代码才需 docker restart）
 python scripts/forum_kb/verify_mcp.py
 ```
 
@@ -368,11 +367,11 @@ python scripts/forum_kb/verify_mcp.py
 (Get-Content data\forum_kb\official\chunks.jsonl | Measure-Object).Count  # 官方切块数
 ```
 
-顺序不可颠倒：先切块 / 原子化 → `build_index` 建表 → 重启容器清缓存 → `verify_mcp` 验收。
-全量建库读取当前 `qa/*.qa.md`，必须等帖子原子化全部结束再建，否则论坛表是残缺的，之后还得再重建一次。
+顺序不可颠倒：先切块 / 原子化 → `build_index` 建表 → `verify_mcp` 验收（server 自动重载新表）。
+建库读取当前 `qa/*.qa.md`，建议等帖子原子化全部结束再建，避免论坛表长时间残缺（增量模式下补齐后再跑一次只会重嵌新增部分）。
 
 > 只有当你想分通道提前用起来（比如文章先进库先查着，帖子慢慢跑），才用
-> `--only official` / `--only forum` 分开建、分开重启。
+> `--only official` / `--only forum` 分开建。
 
 ---
 
@@ -387,16 +386,16 @@ python scripts/forum_kb/verify_mcp.py
   **该外部目录当前已不存在、仓库内无副本，入口暂不可运行**。要补抓这 339 篇或扩到全站，需先恢复 / 重写爬虫并配平台凭据，不在本知识库入库链路内。
 
 > 上面这几条是 **`reference/` 受控语料**的账（518 篇，全部入库 git）。
-> 检索索引实际覆盖 **11,395 篇**，多出来的部分来自 staging 插件快照，见 8.1。
+> 检索索引实际覆盖 **11,409 篇**，多出来的部分来自 staging 插件快照，见 8.1。
 
-### 8.1 全量语料血缘：11,395 篇是怎么来的
+### 8.1 全量语料血缘：11,409 篇是怎么来的
 
 两条互不相交的链路，最终汇进同一个 LanceDB：
 
 ```
 【论坛链路】staging（不入库，可重跑）
   插件导出 WQP_CommunityState_<时间戳>.json        ← 唯一真源头，见 8.2
-    └─ import_webdatascope.py ─▶ staging/forum_import/posts/regular/*.md   11,131 篇
+    └─ import_webdatascope.py ─▶ staging/forum_import/posts/regular/*.md   11,145 篇
          └─ ingest_forum.py（LLM 原子化，需网关）─▶ data/forum_kb/qa/*.qa.md
               └─ build_index.py --only forum ─▶ 表 wqb_forum_experiences
 
@@ -408,23 +407,23 @@ python scripts/forum_kb/verify_mcp.py
          └─ build_index.py --only official ─▶ 表 wqb_official_guides
 ```
 
-对账（实测）：
+对账（实测，2026-12-17）：
 
 | 口径 | 数量 | 说明 |
 | --- | --- | --- |
-| QA 文件总数 | 11,395 篇 | `ls data/forum_kb/qa \| wc -l` |
-| = staging 帖子 + top100 榜单 | 11,131 + 264 | 两者相加恰好等于总数 |
-| QA 原子对 | 118,736 对 | 均 10.4 / 篇，中位 10，上限 30 |
+| QA 文件总数 | 11,409 篇 | `ls data/forum_kb/qa \| wc -l` |
+| = staging 帖子 + top100 榜单 | 11,145 + 264 | 两者相加恰好等于总数，post_id 互斥（import 跳过已在 reference 的条目） |
+| QA 原子对 | 118,877 对 | 均 10.4 / 篇，中位 10，上限 30 |
 | 官方切块 | 2,529 块 | `official_doc` 784 + `admin_post` 1,745 |
-| **可反查原文的帖子** | **264 篇（2.32%）** | `find_original_md` 只扫 `reference/forum` 两个目录 |
+| **可反查原文的帖子** | **11,409 篇（100%）** | `find_original_md` 扫 `reference/forum` + `staging/forum_import/posts/regular`：top100 264 篇 + staging 11,145 篇 |
 
-`264 / 11,395 = 2.32%`，抽样 300 条实测命中 7 条（2.3%），与推导一致。
-**即论坛表里 97.7% 的帖子在 `reference/` 下没有原文**，只有 `qa/*.qa.md` 里的原子对。
-这些帖子由 `search_wqb_forum_experience` 的 QA 片段兜底返回（见第 6 节不变量 2），
-不会退化成只剩标题。
+`264 + 11,145 = 11,409`，即论坛表每篇帖子都能反查到原文（旧实现只扫 `reference/forum` 两个目录，
+反查率仅 2.32%，97.7% 的帖子退化成只有 QA 片段）。原文反查失败时仍回退到 QA 片段（见第 6 节不变量 2），
+不会退化成只剩标题。staging 目录被 gitignore，换设备未重跑 staging 时自动回落为仅 reference 可反查。
 
 > 批次来源：`20261201` 快照落盘 10,905 篇（实测见
-> [`scripts/forum_crawl/README.md` §2.1](../forum_crawl/README.md)），`20261203` 快照增量补齐至 11,131 篇。
+> [`scripts/forum_crawl/README.md` §2.1](../forum_crawl/README.md)），`20261203` 快照增量补齐至 11,131 篇，
+> `20261210` 快照补齐至 11,145 篇。
 
 ### 8.2 换设备从零重建：哪些要自带、哪些能重跑
 
@@ -472,8 +471,8 @@ python scripts/forum_kb/verify_mcp.py
 
 | 现象 | 处理 |
 | --- | --- |
-| 工具返回“官方表 / 论坛表不存在” | 先确认上游产物已生成（`chunks.jsonl` / `qa/*.qa.md`）→ 跑对应 `build_index.py` → `docker restart brain-kb-mcp` 清表缓存 |
-| 建了表但检索不到新内容 | 多半没重启容器（进程内表缓存）；`docker restart brain-kb-mcp` 后重试 |
+| 工具返回“官方表 / 论坛表不存在” | 先确认上游产物已生成（`chunks.jsonl` / `qa/*.qa.md`）→ 跑对应 `build_index.py`；表更新后 server 按 `index_meta.json` 自动重载，仍报错再 `docker restart brain-kb-mcp` |
+| 建了表但检索不到新内容 | 先确认 `index_meta.json` 的 `built_at` 已更新（build_index 每次都会重写）→ 若仍旧数据，`docker restart brain-kb-mcp` 清表缓存 |
 | 原子化报 `llm_error: 未配置 ...` | 检查项目根 `.env` 三值是否非空；确认本地网关 `http://localhost:8317/v1` 在线 |
 | 中文查询 BM25 零命中 | 已用 ngram(2,3) 字符级索引；重建后仍零命中，确认 FTS 索引创建成功（日志有 `WARN FTS unavailable` 则退回纯向量） |
 | Windows 本地 stdio 握手超时 / 卡死 | 属已知扩展 DLL 懒加载死锁；保持默认预导入（`WQB_KB_PRELOAD=1`），Linux 容器可 `WQB_KB_PRELOAD=0` |

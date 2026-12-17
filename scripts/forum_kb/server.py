@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import json
 import os
 import random
 import re
@@ -48,7 +49,7 @@ try:  # 兼容 `python server.py` 与 `import scripts.forum_kb.server`
         OFFICIAL_TABLE,
         QUERY_INSTRUCTION,
         find_original_md,
-        resolve_model_path,
+        get_embedding_model,
         row_text_header,
     )
 except ImportError:  # pragma: no cover
@@ -58,7 +59,7 @@ except ImportError:  # pragma: no cover
         OFFICIAL_TABLE,
         QUERY_INSTRUCTION,
         find_original_md,
-        resolve_model_path,
+        get_embedding_model,
         row_text_header,
     )
 
@@ -99,17 +100,40 @@ mcp = FastMCP(
 # ==========================================
 # 极致懒加载器：只有工具被调用时才导入重型库并连接
 # ==========================================
-_model_instance = None
 _db_tables = None
+_tables_sig = None
 _original_md_cache: dict[str, str] = {}
 
 MAX_ORIGINAL_CHARS = 6000
 
 
+def _index_meta_sig():
+    """索引版本签名：index_meta.json 的 built_at + 文件 mtime_ns。
+
+    build_index.py 每次重建 / 增量更新都会重写 index_meta.json；签名变化即重载表。
+    文件缺失返回哨兵（先起服务、后建索引时，首次出现 meta 也能触发重载）。
+    """
+    meta = DB_DIR / "index_meta.json"
+    try:
+        st = meta.stat()
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        return (data.get("built_at"), st.st_mtime_ns)
+    except Exception:  # noqa: BLE001 - 缺失 / 损坏都按无 meta 处理
+        return ("missing",)
+
+
 def get_tables() -> dict:
-    """延迟加载 LanceDB 数据库与两张表。"""
-    global _db_tables
-    if _db_tables is None:
+    """延迟加载 LanceDB 数据库与两张表；index_meta.json 变化时自动重载。
+
+    旧实现缓存 _db_tables 后永不重开：build_index 重建表后必须重启容器，否则
+    旧表句柄指向被 drop 的旧表（README 5.1 表缓存坑）。现在按 index_meta.json
+    签名（built_at + mtime）检测，重建 / 增量建库后下次调用自动重载。
+    _tables_sig 只在 get_tables 自己加载时写入：测试直接注入 _db_tables 时保持
+    None，跳过签名检查，不覆盖注入的 fake 表。
+    """
+    global _db_tables, _tables_sig
+    sig = _index_meta_sig()
+    if _db_tables is None or (_tables_sig is not None and sig != _tables_sig):
         import lancedb
 
         db = lancedb.connect(DB_PATH)
@@ -120,25 +144,12 @@ def get_tables() -> dict:
         if FORUM_TABLE in names:
             tables["forum"] = db.open_table(FORUM_TABLE)
         _db_tables = tables
+        _tables_sig = sig
     return _db_tables
 
 
-def get_embedding_model():
-    """延迟加载 PyTorch 与 BGE 向量模型（纯离线、静默）。"""
-    global _model_instance
-    if _model_instance is None:
-        os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
-        os.environ.setdefault("HF_HUB_OFFLINE", "1")
-        import warnings
-
-        warnings.filterwarnings("ignore")
-        from sentence_transformers import SentenceTransformer
-
-        _model_instance = SentenceTransformer(resolve_model_path())
-    return _model_instance
-
-
+# get_embedding_model 由 kb_common 提供（进程级 BGE 单例，template_kb 共用同一实例）；
+# 延迟加载 PyTorch/BGE 的语义不变：首次调用才导入重型库并加载权重。
 def _encode_query(query: str) -> list[float]:
     model = get_embedding_model()
     return model.encode(QUERY_INSTRUCTION + query, normalize_embeddings=True).tolist()
@@ -246,11 +257,11 @@ def _truncate_original(text: str) -> str:
     cap = _original_cap()
     if len(text) <= cap:
         return text
-    return text[:cap] + "\n\n……（原文过长，已截断，完整原文见 reference/forum）"
+    return text[:cap] + "\n\n……（原文过长，已截断，完整原文见 reference/forum 或 staging/forum_import）"
 
 
 def _read_original(post_id: str) -> str:
-    """全文反查：从 reference/forum 读回 Markdown 原文。
+    """全文反查：从 reference/forum 或 staging 快照读回 Markdown 原文。
 
     缓存的是**未截断**的原文，截断在输出时按 `_original_cap()` 施加，
     这样调整 cap 不必清缓存。
@@ -363,7 +374,7 @@ def search_wqb_forum_experience(query: str, top_k: int = 10) -> str:
     动态采样：多倍候选池去重后保留最相关 min(7, top_k) 篇，其余按 query 种子化
     采样（防信息茧房且同 query 可复现；WQB_KB_FORUM_RANDOM=0 关闭）；
     全文反查：每篇先给【检索片段】（命中的 QA，必然相关），再给【文章正文内容】
-    （reference/forum 原文，按 WQB_KB_ORIGINAL_CHARS 截断，默认 6000 字符）。
+    （reference/forum 或 staging 原文，按 WQB_KB_ORIGINAL_CHARS 截断，默认 6000 字符）。
     保留代码、算子参数与上下文。
     """
     query = (query or "").strip()

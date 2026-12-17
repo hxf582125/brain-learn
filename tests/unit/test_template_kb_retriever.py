@@ -86,11 +86,18 @@ class _FakeModel:
 class TestRetriever(unittest.TestCase):
     def setUp(self):
         retriever._table = None
+        # 保存原函数，tearDown 恢复，避免测试替换模块属性后污染后续用例
+        self._orig_open_table = retriever._open_table
+        self._orig_get_model = embedding.get_model
         self.rows = [
             _row("ts_mean({field},N)", ["ts_mean"]),
             _row("group_rank({field},GROUP)", ["group_rank"], category="cross_sectional"),
             _row("ts_delta({field},N)", ["ts_delta"], heat="consensus"),
         ]
+
+    def tearDown(self):
+        retriever._open_table = self._orig_open_table
+        embedding.get_model = self._orig_get_model
 
     def test_hybrid_search_applies_operator_filter(self):
         table = _FakeTable(self.rows)
@@ -157,6 +164,51 @@ class TestRetriever(unittest.TestCase):
         out = retriever.search("")
         self.assertEqual(out[0]["risk_review"], ["domain_sensitive"])
         self.assertIn("domain_sensitive", retriever.format_rows(out))
+
+
+class TestOpenTableCache(unittest.TestCase):
+    """表缓存自动失效：index_meta.json 签名变化后 _open_table 自动重载。"""
+
+    def test_reloads_when_meta_changes(self):
+        import json
+        import tempfile
+        from unittest import mock
+
+        class _FakeLance:
+            connects = 0
+
+            def connect(self, _path):
+                _FakeLance.connects += 1
+                return self
+
+            def list_tables(self):
+                return [retriever.TEMPLATE_TABLE]
+
+            def open_table(self, name):
+                return {"name": name, "opened_at": _FakeLance.connects}
+
+        with tempfile.TemporaryDirectory() as td:
+            meta = Path(td) / "index_meta.json"
+            meta.write_text(json.dumps({"built_at": "t1"}), encoding="utf-8")
+            fake = _FakeLance()
+            old_table, old_sig = retriever._table, retriever._table_sig
+            retriever._table = None
+            retriever._table_sig = None
+            try:
+                with mock.patch.object(retriever, "TEMPLATE_DB_DIR", Path(td)), \
+                        mock.patch.dict(sys.modules, {"lancedb": fake}):
+                    t1 = retriever._open_table()
+                    self.assertIsNotNone(t1)
+                    self.assertIs(retriever._open_table(), t1)
+                    self.assertEqual(_FakeLance.connects, 1)
+
+                    meta.write_text(json.dumps({"built_at": "t2"}), encoding="utf-8")
+                    t2 = retriever._open_table()
+                    self.assertIsNot(t2, t1, "built_at 变化后必须重载表")
+                    self.assertEqual(_FakeLance.connects, 2)
+                    self.assertIs(retriever._open_table(), t2)
+            finally:
+                retriever._table, retriever._table_sig = old_table, old_sig
 
 
 if __name__ == "__main__":

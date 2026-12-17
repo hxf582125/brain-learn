@@ -3,7 +3,7 @@
 
 用法: python scripts/forum_kb/verify_mcp.py
 验收点：① 冷启动握手不加载 torch/BGE（<2s）；② 两个工具都返回真实命中；
-        ③ 社区工具确实回读 reference/forum 原文。
+        ③ 社区工具确实回读原文（reference/forum 或 staging 快照）。
 """
 from __future__ import annotations
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import os
 import re
 import sys
 import time
@@ -25,6 +26,9 @@ STATE_PATH = WS / "data" / "forum_kb" / "ingest_state.json"
 REFERENCE_FORUM = WS / "reference" / "forum"
 TOP100_DIR = REFERENCE_FORUM / "top100_2026Q4"
 ADMIN_DIR = REFERENCE_FORUM / "admin_posts"
+# staging 插件快照渲染出的帖子原文（gitignore 运行期产物）：论坛表 11k+ 篇 QA
+# 的原文都在这里；import_webdatascope 会跳过已在 reference 里的条目，两边 post_id 互斥。
+STAGING_POSTS_DIR = WS / "staging" / "forum_import" / "posts" / "regular"
 OFFICIAL_GUIDES_DIR = WS / "docs" / "official_guides"
 LOG_DIR = WS / "logs"
 
@@ -105,6 +109,30 @@ def resolve_model_path() -> str:
         return str(MODEL_DIR)
     return MODEL_NAME
 
+
+_embedding_model = None
+
+
+def get_embedding_model():
+    """进程级 BGE 单例（懒加载、纯离线、静默）。
+
+    唯一真源：forum_kb（server.py）与 template_kb（embedding.py）都经本函数
+    取模型，同一进程只加载一份权重（实测省 ~100MB）。首次调用才导入重型库，
+    MCP 进程启动阶段不触碰 torch / sentence_transformers。
+    """
+    global _embedding_model
+    if _embedding_model is None:
+        os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        import warnings
+
+        warnings.filterwarnings("ignore")
+        from sentence_transformers import SentenceTransformer
+
+        _embedding_model = SentenceTransformer(resolve_model_path())
+    return _embedding_model
+
 POST_ID_RE = re.compile(r"posts/(\d+)")
 TRAILING_ID_RE = re.compile(r"_(\d{8,})\.md$")
 
@@ -136,14 +164,69 @@ def extract_meta(md_text: str) -> tuple[str, str, str]:
     return title, author, votes
 
 
-def find_original_md(post_id: str) -> Path | None:
-    """全文反查：reference/forum 下按帖子 ID 找原始 Markdown。"""
-    for base in (TOP100_DIR, ADMIN_DIR):
+_original_index: dict[str, Path] | None = None
+_original_index_sig: tuple | None = None
+
+
+def _original_dirs() -> tuple[Path, ...]:
+    """原文反查目录，按优先级排列：reference 受控语料在前，staging 快照在后。"""
+    return (TOP100_DIR, ADMIN_DIR, STAGING_POSTS_DIR)
+
+
+def _original_index_signature() -> tuple:
+    """目录签名（路径 + mtime）：目录被替换或增删文件时触发索引重建。"""
+    sig: list[tuple] = []
+    for base in _original_dirs():
+        try:
+            mtimes = [base.stat().st_mtime_ns]
+        except OSError:
+            sig.append((str(base), None))
+            continue
+        if base == ADMIN_DIR:
+            # admin_posts 按作者分目录：子目录增删文件不改父目录 mtime，一并纳入。
+            try:
+                mtimes.extend(
+                    sub.stat().st_mtime_ns for sub in base.iterdir() if sub.is_dir()
+                )
+            except OSError:
+                pass
+        sig.append((str(base), tuple(mtimes)))
+    return tuple(sig)
+
+
+def _post_id_from_filename(name: str) -> str:
+    """文件名 `{slug}_{post_id}.md` 的尾段即帖子 ID；无下划线返回空串。"""
+    stem = name[:-3] if name.endswith(".md") else name
+    idx = stem.rfind("_")
+    return stem[idx + 1:] if idx >= 0 else ""
+
+
+def _build_original_index() -> dict[str, Path]:
+    index: dict[str, Path] = {}
+    for base in _original_dirs():
         if not base.exists():
             continue
-        for p in base.glob(f"*_{post_id}.md"):
-            return p
-    return None
+        iterator = base.rglob("*.md") if base == ADMIN_DIR else base.glob("*.md")
+        for p in iterator:
+            pid = _post_id_from_filename(p.name)
+            if pid:
+                index.setdefault(pid, p)  # 先到先得：reference 优先于 staging
+    return index
+
+
+def find_original_md(post_id: str) -> Path | None:
+    """全文反查：按帖子 ID 在 reference 受控语料与 staging 快照里找原始 Markdown。
+
+    索引按目录签名缓存（约 11k 文件建一次 ~80ms，之后 O(1) 查找）；目录被替换或
+    增删文件时签名变化自动重建，保证新入库帖子立即可反查。旧实现只扫 reference
+    两个目录（且 admin_posts 只做平铺 glob），导致 staging 的 11k+ 篇原文全部反查失败。
+    """
+    global _original_index, _original_index_sig
+    sig = _original_index_signature()
+    if _original_index is None or _original_index_sig != sig:
+        _original_index = _build_original_index()
+        _original_index_sig = sig
+    return _original_index.get(post_id)
 
 
 # ---------------------------------------------------------------- 切块

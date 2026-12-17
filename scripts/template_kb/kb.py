@@ -6,6 +6,7 @@ Stage0 起所有新脚本共享；运行时不依赖 legacy_core 包（决策 20
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 WS = Path(__file__).resolve().parents[2]
@@ -55,11 +56,36 @@ FORBIDDEN_BINARY_SYMBOLS = {"+", "*"}
 TEMPLATE_DB_DIR = TEMPLATE_KB_DIR / "lancedb_data"
 TEMPLATE_TABLE = "wqb_template_catalog"
 
-# 复用 QA 已固化的本地 BGE 权重（只读引用，不复制权重、不另下模型）
-MODEL_NAME = "BAAI/bge-small-zh-v1.5"
-MODEL_DIR = WS / "data" / "forum_kb" / "model" / MODEL_NAME.split("/")[-1]
-# 与 QA 库同一查询指令，保证建库/查询落在同一嵌入空间
-QUERY_INSTRUCTION = "为这个句子生成表示以用于检索相关文章："
+# ---------------------------------------------------------------- 共享 BGE 模型单例（与 QA 库共用）
+# 模型名 / 权重目录 / 查询指令的唯一真源在 forum_kb.kb_common；template_kb 只做
+# re-export，避免两份常量副本漂移（换模型、改指令前缀只改一处即可）。
+_SCRIPTS_ROOT = Path(__file__).resolve().parents[1]  # scripts/
+
+
+def load_kb_common():
+    """定位进程内已加载的 kb_common（或统一以 `kb_common` 模块名加载）。
+
+    同一文件被加载成两个模块对象（`kb_common` vs `forum_kb.kb_common`）会各持
+    一份 BGE 单例，等于没合并；这里优先复用 sys.modules 里已存在的那个，保证
+    server.py 与 template_kb 拿到同一模块对象、同一模型实例。
+    """
+    for name in ("kb_common", "forum_kb.kb_common", "scripts.forum_kb.kb_common"):
+        mod = sys.modules.get(name)
+        if mod is not None:
+            return mod
+    forum_kb_dir = str(_SCRIPTS_ROOT / "forum_kb")
+    if forum_kb_dir not in sys.path:
+        sys.path.insert(0, forum_kb_dir)
+    import kb_common
+
+    return kb_common
+
+
+_kb_common = load_kb_common()
+MODEL_NAME = _kb_common.MODEL_NAME
+MODEL_DIR = _kb_common.MODEL_DIR
+QUERY_INSTRUCTION = _kb_common.QUERY_INSTRUCTION
+resolve_model_path = _kb_common.resolve_model_path
 
 # 分类枚举 → 中文标签（嵌入文本与检索展示共用）
 CATEGORY_CN = {
@@ -80,10 +106,3 @@ HEAT_CN = {
     "shared": "共享",
     "single_source": "长尾",
 }
-
-
-def resolve_model_path() -> str:
-    """本地模型目录优先（纯离线）；缺失回退 HF repo id（首次需联网）。"""
-    if MODEL_DIR.is_dir() and (MODEL_DIR / "config.json").exists():
-        return str(MODEL_DIR)
-    return MODEL_NAME

@@ -74,7 +74,7 @@ python -m unittest tests.unit.test_template_kb_audit tests.unit.test_template_kb
 - 算子白名单 = `supported_functions`(186) ∩ 全算子模板库调用名(55)，剔违禁/回归后约 53 个；未进模板库文件的平台算子会被 UNKNOWN 拒绝（旧管线既有保守口径）。
 - 全量为 MATRIX；VECTOR/多元/回归/向量算子本轮排除。
 - 3b 嵌入复用 `bge-small-zh-v1.5` 本地权重（dim 以 `index_meta.json` 实写为准，归一化）；bge-small-zh 对中文经济词语义召回偏弱，精确检索靠算子/结构族过滤兜底；`economic_idea` 暂空，嵌入文本为骨架+算子+中文结构标签。
-- 表重建后需重启 MCP 服务清表缓存（沿用 QA 库既有坑）；同进程 QA 与模板各持一份 BGE 单例，未合并。
+- 表重建后重写 `index_meta.json`，server 端 `_open_table` 按签名（built_at + mtime）自动重载，无需重启 MCP 服务（改 `server.py` 代码仍须重启）；同进程 QA 与模板共用 `kb_common` 的进程级 BGE 单例（`embedding.py` 委托 `kb_common.get_embedding_model()`，模型/指令常量亦 re-export 自 `kb_common` 单一真源，`load_kb_common()` 负责路径引导与模块名归一）。
 - 骨架归一**保留前导负号**：`-rank({field})` 与 `rank({field})` 是方向相反的不同骨架；该口径 2026-12-03 起变更，与旧 224 骨架哈希不再完全可比，旧目录重合数以新库 `dedupe_report.json` 实测为准。
 - 禁令闸在 AST 层拦截：函数名 `add`/`multiply`/`trade_when`，以及二元 `+`/`*`（语法糖等价）。口径对齐生产 `expr_validator` 的粗闸：不区分两侧是否常数，`信号*N`、`信号+N` 同样拒；减法 `subtract(-)`、除法 `divide(/)` 放行，一元负号（方向位）保留。依据：平台层 `add`/`multiply` 为 VERIFIED 合法算子，禁令是项目内部 Decision #3 策略（配置 `operators_gold_81.json` 的 `forbidden_binary_symbols`、冻结基线四阶段管线、生产校验器三处一致）。`rank_by_side` 不属此列：它是账号当前无权限（legacy 文档实证），单独归 `NO_PERMISSION_OPERATOR`，待实时接口复核权限。
 - `validator/parsetab.py` 为 PLY 自动生成表（文件头标注 Do not edit）；PLY 大版本升级后若解析异常，删除该文件让 yacc 重新生成即可。
